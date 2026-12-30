@@ -44,7 +44,7 @@ Formerly Axiom · Free with local models or your own key · Source available (Po
 |---|---|---|
 | **Local** | Your GPU or CPU (llama.cpp) | A GGUF model; the first-run guide can download one that fits |
 | **Hybrid Local** | Your own server | Any OpenAI-compatible endpoint |
-| **Cloud** | Yardcat Cloud or OpenRouter | A Yardcat Cloud subscription ($9/month, with a free $1 trial for new accounts), or your own OpenRouter key |
+| **Cloud** | Yardcat Cloud or OpenRouter | A Yardcat Cloud subscription ($9/month; free trial spots are offered on [yardcat.app/yard](https://yardcat.app/yard/) from time to time), or your own OpenRouter key |
 
 ## What's inside
 

@@ -52,6 +52,16 @@ internal static class AccountDatabaseBackup
                     command.ExecuteNonQuery();
                 }
 
+                // Claim-page codes are temporary too. The spots themselves are kept.
+                foreach (string temporaryTable in new[] { "trial_spot_code", "trial_spot_mail" })
+                {
+                    command.CommandText = $"SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = '{temporaryTable}';";
+                    if (Convert.ToInt64(command.ExecuteScalar() ?? 0L) != 1)
+                        continue;
+                    command.CommandText = $"DELETE FROM {temporaryTable};";
+                    command.ExecuteNonQuery();
+                }
+
                 command.CommandText = """
                     SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name IN (
                         'axiom_account', 'axiom_account_recovery', 'allowance_period',

@@ -37,6 +37,11 @@ if (args is ["--trial-summary"])
         ? $"Free trial: on, ${trialOptions.AllowanceMicros / 1_000_000m:0.00} for {trialOptions.DurationDays} days, max {trialOptions.MaxGrantsPerDay}/day, total budget {(trialOptions.TotalBudgetMicros > 0 ? $"${trialOptions.TotalBudgetMicros / 1_000_000m:0.00}" : "unlimited")}"
         : "Free trial: off (set AXIOM_TRIAL_MICROS to turn it on)");
     Console.WriteLine($"Claims so far: {claims}, credit granted: ${granted / 1_000_000m:0.00}");
+    if (trialOptions.Spots > 0)
+    {
+        var board = trialStore.Spots();
+        Console.WriteLine($"Spots: {board.Taken} of {board.Total} taken, {(board.Open ? "open" : "closed")} (closes {board.ClosesAt:u})");
+    }
     return 0;
 }
 
@@ -142,7 +147,9 @@ if (args is ["--serve-accounts"] or ["--serve-sandbox-accounts"])
     await stripe.VerifyMonthlyPriceAsync(plan, deadline.Token);
     await using var accounts = AccountGateway.Create(new AccountGatewayOptions(accountDatabase, plan, webhook, portal,
         origin is null ? null : new Uri(origin, UriKind.Absolute), allowanceMicros, maxActiveSubscribers,
-        FreeTrialOptions.FromEnvironment()), email, stripe, inference, port: port);
+        FreeTrialOptions.FromEnvironment(),
+        Environment.GetEnvironmentVariable("AXIOM_TURNSTILE_SECRET") is { Length: > 0 } turnstileSecret
+            ? new TurnstileCheck(turnstileSecret).VerifyAsync : null), email, stripe, inference, port: port);
     await accounts.RunAsync();
     return 0;
 }
