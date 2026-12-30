@@ -264,6 +264,7 @@ def add_licenses(folder):
     """The app's own licence and the notices that the shipped libraries ask for, copied from their packages."""
     folder.mkdir()
     shutil.copy(ROOT / "LICENSE", folder / "Yardcat.txt")
+    shutil.copy(ROOT / "BRANDING.md", folder)
     shutil.copy(ROOT / "THIRD-PARTY-NOTICES.md", folder)
     packages = Path(os.environ["NUGET_PACKAGES"])
     used = json.loads(next(folder.parent.rglob("Axiom.deps.json")).read_text(encoding="utf-8"))["libraries"]

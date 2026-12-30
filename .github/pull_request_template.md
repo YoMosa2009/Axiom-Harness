@@ -11,4 +11,4 @@
 - [ ] I ran the tests for the app I changed (see [CONTRIBUTING.md](CONTRIBUTING.md#building-and-testing)) and they pass
 - [ ] I didn't change version numbers, release workflows or scripts (the maintainer handles releases)
 - [ ] No API keys, passwords or personal data are included
-- [ ] I agree my contribution is licensed under this project's license and commercial distribution terms (see [CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions))
+- [ ] I agree my contribution is licensed under the MIT License (see [CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions))
