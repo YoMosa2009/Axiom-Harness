@@ -35,6 +35,11 @@
     <Compile Include="..\Malx_AI\CriticContract.cs" Link="Production\CriticContract.cs" />
     <Compile Include="..\Malx_AI\WorkplaceContextUsage.cs" Link="Production\WorkplaceContextUsage.cs" />
     <Compile Include="..\Malx_AI\Mcp\McpModels.cs" Link="Production\Mcp\McpModels.cs" />
+    <Compile Include="..\Malx_AI\Mcp\McpChannel.cs" Link="Production\Mcp\McpChannel.cs" />
+    <Compile Include="..\Malx_AI\Mcp\OwnMcpServers.cs" Link="Production\Mcp\OwnMcpServers.cs" />
+    <Compile Include="..\Malx_AI\Mcp\OwnMcpServers.SignIn.cs" Link="Production\Mcp\OwnMcpServers.SignIn.cs" />
+    <Compile Include="..\Malx_AI\Mcp\McpOAuth.cs" Link="Production\Mcp\McpOAuth.cs" />
+    <Compile Include="..\Malx_AI\Mcp\McpHttp.cs" Link="Production\Mcp\McpHttp.cs" />
     <Compile Include="..\Malx_AI\Mcp\McpMentionHelper.cs" Link="Production\Mcp\McpMentionHelper.cs" />
     <Compile Include="..\Malx_AI\LocalVisionSupport.cs" Link="Production\LocalVisionSupport.cs" />
     <Compile Include="..\Malx_AI\ComputerUse\ComputerUseModels.cs" Link="Production\ComputerUse\ComputerUseModels.cs" />
@@ -63,11 +68,14 @@
     <Compile Include="..\Malx_AI\ComputerUse\ComputerUseSafety.cs" Link="Production\ComputerUse\ComputerUseSafety.cs" />
     <Compile Include="..\Malx_AI\UpdateReleaseParser.cs" Link="Production\UpdateReleaseParser.cs" />
     <Compile Include="..\Malx_AI\UpdateDeltaPackage.cs" Link="Production\UpdateDeltaPackage.cs" />
+    <Compile Include="..\Malx_AI\UpdateCheckSchedule.cs" Link="Production\UpdateCheckSchedule.cs" />
     <Compile Include="..\Malx_AI\UpdateStoragePaths.cs" Link="Production\UpdateStoragePaths.cs" />
+    <Compile Include="..\Malx_AI\CatMoods.cs" Link="Production\CatMoods.cs" />
     <Compile Include="..\Malx_AI\UpdateDownloadFile.cs" Link="Production\UpdateDownloadFile.cs" />
     <Compile Include="..\Malx_AI\UpdatePackageSafety.cs" Link="Production\UpdatePackageSafety.cs" />
     <Compile Include="..\Malx_AI\UpdateProcessGuard.cs" Link="Production\UpdateProcessGuard.cs" />
     <Compile Include="..\Malx_AI\UpdateApplyService.cs" Link="Production\UpdateApplyService.cs" />
+    <Compile Include="..\Malx_AI\InstalledNames.cs" Link="Production\InstalledNames.cs" />
     <Compile Include="..\Malx_AI\AxiomCapabilityRegistry.cs" Link="Production\AxiomCapabilityRegistry.cs" />
     <Compile Include="..\Malx_AI\NormalChatToolHarness.cs" Link="Production\NormalChatToolHarness.cs" />
     <Compile Include="..\Malx_AI\AppThemeRecolorMap.cs" Link="Production\AppThemeRecolorMap.cs" />
@@ -86,6 +94,7 @@
     <Compile Include="..\Malx_AI\AxiomAccountClient.cs" Link="Production\AxiomAccountClient.cs" />
     <Compile Include="..\Malx_AI\AxiomTrialDevice.cs" Link="Production\AxiomTrialDevice.cs" />
     <Compile Include="..\Malx_AI\AxiomAccountBuiltIns.cs" Link="Production\AxiomAccountBuiltIns.cs" />
+    <Compile Include="..\Malx_AI\CudaRuntimeCheck.cs" Link="Production\CudaRuntimeCheck.cs" />
     <Compile Include="..\Malx_AI\CustomEndpointMetadataParser.cs" Link="Production\CustomEndpointMetadataParser.cs" />
     <Compile Include="..\Malx_AI\AtomicFileWriter.cs" Link="Production\AtomicFileWriter.cs" />
     <Compile Include="..\Malx_AI\PersonaReplyPresentation.cs" Link="Production\PersonaReplyPresentation.cs" />
@@ -93,6 +102,9 @@
     <Compile Include="..\Malx_AI\PersonaMemoryService.cs" Link="Production\PersonaMemoryService.cs" />
     <Compile Include="..\Malx_AI\ArtifactRenderService.cs" Link="Production\ArtifactRenderService.cs" />
     <Compile Include="..\Malx_AI\JavaExecutionService.cs" Link="Production\JavaExecutionService.cs" />
+    <Compile Include="..\Malx_AI\PythonSession.cs" Link="Production\PythonSession.cs" />
+    <Compile Include="..\Malx_AI\CodeFolders.cs" Link="Production\CodeFolders.cs" />
+    <Compile Include="..\Malx_AI\PythonSandboxCode.cs" Link="Production\PythonSandboxCode.cs" />
     <Compile Include="..\Malx_AI\JsonPersistenceRecovery.cs" Link="Production\JsonPersistenceRecovery.cs" />
     <Compile Include="..\Malx_AI\AttachmentReferenceResolver.cs" Link="Production\AttachmentReferenceResolver.cs" />
     <Compile Include="..\Malx_AI\OllamaStreamChunkConverter.cs" Link="Production\OllamaStreamChunkConverter.cs" />
@@ -109,6 +121,7 @@
     <Compile Include="..\Malx_AI\GenerationStats.cs" Link="Production\GenerationStats.cs" />
     <Compile Include="..\Malx_AI\LocalModelCapabilityProfile.cs" Link="Production\LocalModelCapabilityProfile.cs" />
     <Compile Include="..\Malx_AI\GgufMetadataReader.cs" Link="Production\GgufMetadataReader.cs" />
+    <Compile Include="..\Malx_AI\LocalModelMemory.cs" Link="Production\LocalModelMemory.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentTool.cs" Link="Production\Agent\AgentTool.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentPermissionPolicy.cs" Link="Production\Agent\AgentPermissionPolicy.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentToolCallParser.cs" Link="Production\Agent\AgentToolCallParser.cs" />
@@ -118,6 +131,7 @@
     <Compile Include="..\Malx_AI\Agent\AgentSession.cs" Link="Production\Agent\AgentSession.cs" />
     <Compile Include="..\Malx_AI\Agent\CloudAgentModel.cs" Link="Production\Agent\CloudAgentModel.cs" />
     <Compile Include="..\Malx_AI\Agent\PartialFileWrite.cs" Link="Production\Agent\PartialFileWrite.cs" />
+    <Compile Include="..\Malx_AI\Agent\LocalToolSet.cs" Link="Production\Agent\LocalToolSet.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentModel.cs" Link="Production\Agent\AgentModel.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentContextManager.cs" Link="Production\Agent\AgentContextManager.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentFollowUp.cs" Link="Production\Agent\AgentFollowUp.cs" />
@@ -125,7 +139,19 @@
     <Compile Include="..\Malx_AI\Agent\AgentQualityGates.cs" Link="Production\Agent\AgentQualityGates.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentRunSupport.cs" Link="Production\Agent\AgentRunSupport.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentBackgroundTaskManager.cs" Link="Production\Agent\AgentBackgroundTaskManager.cs" />
+    <Compile Include="..\Malx_AI\Agent\AgentShellHost.cs" Link="Production\Agent\AgentShellHost.cs" />
+    <Compile Include="..\Malx_AI\Agent\AgentCommandChanges.cs" Link="Production\Agent\AgentCommandChanges.cs" />
+    <Compile Include="..\Malx_AI\Agent\GitCommands.cs" Link="Production\Agent\GitCommands.cs" />
+    <Compile Include="..\Malx_AI\Agent\WindowsBox.cs" Link="Production\Agent\WindowsBox.cs" />
+    <Compile Include="..\Malx_AI\Agent\WindowsMark.cs" Link="Production\Agent\WindowsMark.cs" />
+    <Compile Include="..\Malx_AI\Agent\AgentTempFolder.cs" Link="Production\Agent\AgentTempFolder.cs" />
+    <Compile Include="..\Malx_AI\Agent\CodeInCommand.cs" Link="Production\Agent\CodeInCommand.cs" />
+    <Compile Include="..\Malx_AI\Agent\AgentApprovalText.cs" Link="Production\Agent\AgentApprovalText.cs" />
+    <Compile Include="..\Malx_AI\Agent\ConfinedFiles.cs" Link="Production\Agent\ConfinedFiles.cs" />
+    <Compile Include="..\Malx_AI\LoopbackServer.cs" Link="Production\LoopbackServer.cs" />
+    <Compile Include="..\Malx_AI\Agent\ConfinedPageServer.cs" Link="Production\Agent\ConfinedPageServer.cs" />
     <Compile Include="..\Malx_AI\Agent\BrowserControlService.cs" Link="Production\Agent\BrowserControlService.cs" />
+    <Compile Include="..\Malx_AI\ProcessTree.cs" Link="Production\ProcessTree.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentPageCapture.cs" Link="Production\Agent\AgentPageCapture.cs" />
     <Compile Include="..\Malx_AI\Agent\HeadlessBrowserSession.cs" Link="Production\Agent\HeadlessBrowserSession.cs" />
     <Compile Include="..\Malx_AI\Agent\AgentNarration.cs" Link="Production\Agent\AgentNarration.cs" />
@@ -144,6 +170,11 @@
     <Compile Include="..\Malx_AI\ConversationEvidence.cs" Link="Production\ConversationEvidence.cs" />
     <Compile Include="..\Malx_AI\Agent\WorkplaceTaskTrackerFileService.cs" Link="Production\Agent\WorkplaceTaskTrackerFileService.cs" />
     <Compile Include="..\Malx_AI\Agent\CommandSafetyReviewer.cs" Link="Production\Agent\CommandSafetyReviewer.cs" />
+    <Compile Include="..\Malx_AI\Agent\PosixCommandScope.cs" Link="Production\Agent\PosixCommandScope.cs" />
+    <Compile Include="..\Malx_AI\Agent\PowerShellReader.cs" Link="Production\Agent\PowerShellReader.cs" />
+    <Compile Include="..\Malx_AI\Agent\CommandScopeVerdict.cs" Link="Production\Agent\CommandScopeVerdict.cs" />
+    <Compile Include="..\Malx_AI\Agent\WindowsCommandScope.cs" Link="Production\Agent\WindowsCommandScope.cs" />
+    <Compile Include="..\Malx_AI\Agent\WindowsCommandScope.Commands.cs" Link="Production\Agent\WindowsCommandScope.Commands.cs" />
     <Compile Include="..\Malx_AI\CanvasFileArtifact.cs" Link="Production\CanvasFileArtifact.cs" />
     <Compile Include="..\Malx_AI\CanvasFileRequest.cs" Link="Production\CanvasFileRequest.cs" />
     <Compile Include="..\Malx_AI\EffortPolicy.cs" Link="Production\EffortPolicy.cs" />

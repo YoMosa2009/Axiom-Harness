@@ -623,8 +623,8 @@ namespace Malx_AI
         {
             if (btn == null)
                 return;
-            btn.Background = active ? AppTheme.Brush("#3A3226") : Brushes.Transparent;
-            btn.BorderBrush = active ? AppTheme.Brush("#B8924A") : AppTheme.Brush("#302D2A");
+            btn.Background = active ? AppTheme.Brush("#283026") : Brushes.Transparent;
+            btn.BorderBrush = active ? AppTheme.Brush("#6CC24A") : AppTheme.Brush("#323432");
         }
 
         private void RefreshRightSidebarDiffView()
@@ -694,8 +694,8 @@ namespace Malx_AI
         {
             var outer = new Border
             {
-                Background = AppTheme.Brush("#211F1D"),
-                BorderBrush = AppTheme.Brush("#302D2A"),
+                Background = AppTheme.Brush("#1C1D1C"),
+                BorderBrush = AppTheme.Brush("#323432"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 8, 10, 8),
@@ -738,7 +738,7 @@ namespace Malx_AI
                     {
                         Text = $"… {entries.Count - shown} more diff lines truncated",
                         FontSize = 10,
-                        Foreground = AppTheme.Brush("#8A8279")
+                        Foreground = AppTheme.Brush("#8B8E88")
                     });
                     break;
                 }
@@ -1050,7 +1050,7 @@ namespace Malx_AI
                     Text = FormatCompactTokenCount(tok),
                     FontSize = 13,
                     LineHeight = 19,
-                    Foreground = AppTheme.Brush("#B0A89F"),
+                    Foreground = AppTheme.Brush("#A3A6A0"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(6, 0, 0, 0)
                 };
@@ -1060,7 +1060,7 @@ namespace Malx_AI
                     FontSize = 13,
                     LineHeight = 19,
                     HorizontalAlignment = HorizontalAlignment.Right,
-                    Foreground = AppTheme.Brush("#B0A89F"),
+                    Foreground = AppTheme.Brush("#A3A6A0"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 row.Children.Add(dot);
@@ -1103,7 +1103,7 @@ namespace Malx_AI
                         Text = "No files written yet.",
                         FontSize = 13,
                         LineHeight = 19,
-                        Foreground = AppTheme.Brush("#8A8279")
+                        Foreground = AppTheme.Brush("#8B8E88")
                     });
                 }
                 else
@@ -1127,7 +1127,7 @@ namespace Malx_AI
                             FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                             FontSize = 13,
                             LineHeight = double.NaN,
-                            Foreground = AppTheme.Brush("#8A8279"),
+                            Foreground = AppTheme.Brush("#8B8E88"),
                             Margin = new Thickness(0, 0, 7, 0),
                             VerticalAlignment = VerticalAlignment.Center
                         });
@@ -1137,7 +1137,7 @@ namespace Malx_AI
                             Text = Path.GetFileName(captureFile),
                             FontSize = 13,
                             LineHeight = 18,
-                            Foreground = AppTheme.Brush("#EDE8E3"),
+                            Foreground = AppTheme.Brush("#ECEDEA"),
                             TextTrimming = TextTrimming.CharacterEllipsis
                         });
                         labelStack.Children.Add(new TextBlock
@@ -1145,7 +1145,7 @@ namespace Malx_AI
                             Text = "Open in Project Canvas",
                             FontSize = 11,
                             LineHeight = 15,
-                            Foreground = AppTheme.Brush("#F5D591"),
+                            Foreground = AppTheme.Brush("#CFE3C4"),
                             TextDecorations = TextDecorations.Underline
                         });
                         Grid.SetColumn(labelStack, 1);
@@ -1188,7 +1188,7 @@ namespace Malx_AI
                     Text = "No background tasks running.",
                     FontSize = 13,
                     LineHeight = 19,
-                    Foreground = AppTheme.Brush("#8A8279")
+                    Foreground = AppTheme.Brush("#8B8E88")
                 });
             }
 
@@ -1206,7 +1206,7 @@ namespace Malx_AI
                     FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                     FontSize = 13,
                     LineHeight = 19,
-                    Foreground = AppTheme.Brush("#B0A89F"),
+                    Foreground = AppTheme.Brush("#A3A6A0"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 7, 0)
                 };
@@ -1223,7 +1223,7 @@ namespace Malx_AI
                     Text = $"{Math.Max(0, (int)Math.Floor(task.Elapsed.TotalSeconds))}s",
                     FontSize = 13,
                     LineHeight = 19,
-                    Foreground = AppTheme.Brush("#8A8279"),
+                    Foreground = AppTheme.Brush("#8B8E88"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(6, 0, 6, 0)
                 };
@@ -1234,7 +1234,7 @@ namespace Malx_AI
                         Width = 8,
                         Height = 8,
                         CornerRadius = new CornerRadius(1.5),
-                        Background = AppTheme.Brush("#EDE8E3")
+                        Background = AppTheme.Brush("#ECEDEA")
                     },
                     Width = 28,
                     Height = 28,
@@ -1274,7 +1274,7 @@ namespace Malx_AI
                     Text = $"• {done.Title} ({statusText}, {Math.Max(0, (int)Math.Round(done.Elapsed.TotalSeconds))}s)",
                     FontSize = 13,
                     LineHeight = 19,
-                    Foreground = AppTheme.Brush("#8A8279"),
+                    Foreground = AppTheme.Brush("#8B8E88"),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, 1, 0, 1),
                     ToolTip = string.IsNullOrWhiteSpace(done.OutputTail) ? done.Command : done.OutputTail

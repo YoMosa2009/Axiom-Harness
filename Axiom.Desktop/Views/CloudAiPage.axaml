@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Axiom.Desktop.Views" x:Class="Axiom.Desktop.Views.CloudAiPage">
+  <StackPanel Spacing="16">
+    <v:AxiomCloudCard x:Name="AxiomCloud" />
+
+    <Border Classes="card" CornerRadius="12" Padding="16,14">
+      <StackPanel>
+        <TextBlock Classes="title" Text="OpenRouter (Bring Your Own Key)" Margin="0,0,0,10" />
+        <TextBlock Classes="label" Text="OpenRouter API Key" Margin="0,0,0,6" />
+        <TextBox x:Name="KeyBox" Classes="field" PasswordChar="●" AutomationProperties.Name="OpenRouter API Key" />
+        <TextBlock Classes="note" Margin="0,8,0,0" Text="Your key is stored locally. Cloud conversations are subject to the selected model/provider via OpenRouter." />
+        <TextBlock x:Name="KeyStorageNote" Classes="note" Margin="0,2,0,0" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+          <Button x:Name="SaveKeyButton" Classes="action" MinWidth="100" Theme="{StaticResource PremiumButton}" Content="Save Key" />
+          <Button x:Name="ClearKeyButton" Classes="action" MinWidth="90" Theme="{StaticResource QuietButton}" Content="Clear Key" />
+          <TextBlock x:Name="KeyStatus" Classes="note" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel x:Name="UsagePanel" Margin="0,12,0,0">
+          <DockPanel Margin="0,0,0,6">
+            <Button x:Name="RefreshUsageButton" DockPanel.Dock="Right" Width="22" Height="22" Padding="0" FontSize="12" Content="↻" Theme="{StaticResource QuietButton}" ToolTip.Tip="Refresh usage" AutomationProperties.Name="Refresh usage" />
+            <TextBlock Classes="label" Text="Daily free-model requests" VerticalAlignment="Center" />
+          </DockPanel>
+          <!-- The fill and the label both show the requests that remain today. -->
+          <Border x:Name="UsageTrack" Height="24" Background="{DynamicResource NotebookSurfaceBrush}" BorderBrush="{DynamicResource NotebookBorderBrush}" BorderThickness="1" CornerRadius="12">
+            <Panel>
+              <Border x:Name="UsageFill" Width="0" Margin="1" CornerRadius="11" HorizontalAlignment="Left" Opacity="0.45" Background="{DynamicResource PrimaryAccentBrush}" />
+              <TextBlock x:Name="UsageText" Text="No usage data yet" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Panel>
+          </Border>
+          <TextBlock x:Name="UsageHint" Classes="note" Margin="0,5,0,0" IsVisible="False" />
+        </StackPanel>
+        <TextBlock Classes="label" Text="Active cloud model" Margin="0,14,0,6" />
+        <TextBlock x:Name="ModelName" FontSize="11" TextWrapping="Wrap" />
+        <TextBlock x:Name="ModelDescription" Classes="note" Margin="0,4,0,0" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" CornerRadius="12" Padding="16,14">
+      <StackPanel>
+        <TextBlock Classes="title" Text="Custom Endpoint (Hybrid Local)" Margin="0,0,0,10" />
+        <TextBlock Classes="label" Text="Base URL" Margin="0,0,0,6" />
+        <TextBox x:Name="UrlBox" Classes="field" PlaceholderText="https://your-server.example.com/v1" AutomationProperties.Name="Base URL" />
+        <TextBlock Classes="label" Text="Model Name" Margin="0,12,0,6" />
+        <TextBox x:Name="ModelBox" Classes="field" AutomationProperties.Name="Model Name" />
+        <TextBlock Classes="label" Text="API Key" Margin="0,12,0,6" />
+        <TextBox x:Name="ServerKeyBox" Classes="field" PasswordChar="●" AutomationProperties.Name="Server API Key" />
+        <TextBlock Classes="note" Margin="0,8,0,0" Text="Points at your own OpenAI-compatible server (e.g. Ollama, LM Studio, or self-hosted vLLM). Stored locally." />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+          <Button x:Name="SaveServerButton" Classes="action" MinWidth="100" Theme="{StaticResource PremiumButton}" Content="Save" />
+          <Button x:Name="ClearServerButton" Classes="action" MinWidth="90" Theme="{StaticResource QuietButton}" Content="Clear" />
+          <TextBlock x:Name="ServerStatus" Classes="note" VerticalAlignment="Center" MaxWidth="560" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

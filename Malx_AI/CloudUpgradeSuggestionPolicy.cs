@@ -47,7 +47,7 @@ namespace Malx_AI
                 CloudUpgradeTriggerKind.SlowLocalGeneration,
                 "Running slow on local hardware",
                 FormattableString.Invariant($"Last reply ran at {stats.TokensPerSecond:0.0} tok/s. DeepSeek 4.1F-1017 Cloud (~85 tok/s, 1M context) is $9/mo."),
-                "Explore Axiom Cloud");
+                "Explore Yardcat Cloud");
         }
 
         public static CloudUpgradeSuggestion? TryEvaluateByokExhausted(
@@ -61,13 +61,13 @@ namespace Malx_AI
 
             string detail = isDailyLimit
                 ? "Your free OpenRouter daily cap is full. Switch to DeepSeek 4.1F-1017 Cloud for 1M context, vision, and paced $9/mo usage."
-                : "Your OpenRouter key is out of credits. Switch to Axiom Cloud (DeepSeek 4.1F-1017) for $9/mo with no key setup.";
+                : "Your OpenRouter key is out of credits. Switch to Yardcat Cloud (DeepSeek 4.1F-1017) for $9/mo with no key setup.";
 
             return new CloudUpgradeSuggestion(
                 CloudUpgradeTriggerKind.ByokQuotaExhausted,
                 "OpenRouter quota reached",
                 detail,
-                "Switch to Axiom Cloud");
+                "Switch to Yardcat Cloud");
         }
 
         public static CloudUpgradeSuggestion? TryEvaluateLocalVisionMissing(
@@ -82,8 +82,8 @@ namespace Malx_AI
             return new CloudUpgradeSuggestion(
                 CloudUpgradeTriggerKind.LocalVisionUnavailable,
                 "This local model doesn't have image vision loaded",
-                "Use Axiom Cloud (DeepSeek 4.1F-1017, native vision + tools) for $9/mo, or pair an mmproj projector locally.",
-                "View Axiom Cloud");
+                "Use Yardcat Cloud (DeepSeek 4.1F-1017, native vision + tools) for $9/mo, or pair an mmproj projector locally.",
+                "View Yardcat Cloud");
         }
     }
 }

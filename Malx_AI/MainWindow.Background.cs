@@ -22,7 +22,6 @@ namespace Malx_AI
         private bool _hasShownSystemTrayHint;
         private bool _isHiddenInSystemTray;
         private bool _isUpdateShutdownRequested;
-        private bool _wasCouncilPetVisibleBeforeTray;
         private int _backgroundOptimizationPending;
 
         internal void PrepareForSystemShutdown()
@@ -63,13 +62,13 @@ namespace Malx_AI
             try
             {
                 _systemTrayMenu = new WinForms.ContextMenuStrip();
-                _systemTrayMenu.Items.Add("Open Axiom", null, (_, _) => Dispatcher.Invoke(RestoreFromSystemTray));
+                _systemTrayMenu.Items.Add("Open Yardcat", null, (_, _) => Dispatcher.Invoke(RestoreFromSystemTray));
                 _systemTrayMenu.Items.Add(new WinForms.ToolStripSeparator());
-                _systemTrayMenu.Items.Add("Exit Axiom", null, (_, _) => Dispatcher.Invoke(ShutdownAxiomCompletely));
+                _systemTrayMenu.Items.Add("Exit Yardcat", null, (_, _) => Dispatcher.Invoke(ShutdownAxiomCompletely));
 
                 _systemTrayIcon = new WinForms.NotifyIcon
                 {
-                    Text = "Axiom",
+                    Text = "Yardcat",
                     ContextMenuStrip = _systemTrayMenu
                 };
 
@@ -146,13 +145,13 @@ namespace Malx_AI
 
             SystemTrayToggle.IsEnabled = _allowBackgroundExecution;
             BackgroundExecutionStatusText.Text = _allowBackgroundExecution
-                ? "Allowed. Axiom can continue active work after the window closes when tray mode is enabled."
-                : "Disabled. Closing Axiom fully stops the process and all background work.";
+                ? "Allowed. Yardcat can continue active work after the window closes when tray mode is enabled."
+                : "Disabled. Closing Yardcat fully stops the process and all background work.";
             SystemTrayStatusText.Text = !_allowBackgroundExecution
                 ? "Enable background operation first."
                 : _keepInSystemTray
-                    ? "Enabled. Closing the window hides Axiom here; use the tray icon to reopen or exit it."
-                    : "Disabled. Closing the window exits Axiom completely.";
+                    ? "Enabled. Closing the window hides Yardcat here; use the tray icon to reopen or exit it."
+                    : "Disabled. Closing the window exits Yardcat completely.";
         }
 
         private void ApplySystemTrayVisibility()
@@ -183,8 +182,6 @@ namespace Malx_AI
             _isHiddenInSystemTray = true;
 
             _toolActivityTimer.Stop();
-            _wasCouncilPetVisibleBeforeTray = _councilPetWindow?.IsVisible == true;
-            _councilPetWindow?.Hide();
             WorkplaceViewControl?.SetNativePreviewSuppressedForOverlay(true);
             ShowInTaskbar = false;
             Hide();
@@ -194,8 +191,8 @@ namespace Malx_AI
                 _hasShownSystemTrayHint = true;
                 _systemTrayIcon.ShowBalloonTip(
                     2500,
-                    "Axiom is still running",
-                    "Double-click the tray icon to reopen Axiom, or choose Exit Axiom to stop it completely.",
+                    "Yardcat is still running",
+                    "Double-click the tray icon to reopen Yardcat, or choose Exit Yardcat to stop it completely.",
                     WinForms.ToolTipIcon.Info);
             }
 
@@ -238,11 +235,6 @@ namespace Malx_AI
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
             WorkplaceViewControl?.SetNativePreviewSuppressedForOverlay(SettingsPanel.Visibility == Visibility.Visible);
-            if (_wasCouncilPetVisibleBeforeTray && _councilPetWindow != null)
-                _councilPetWindow.Show();
-            _wasCouncilPetVisibleBeforeTray = false;
-
-
 
             if (!string.IsNullOrWhiteSpace(_activeToolIndicatorLabel))
                 _toolActivityTimer.Start();

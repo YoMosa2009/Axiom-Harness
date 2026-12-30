@@ -72,7 +72,7 @@ namespace Malx_AI
                 {
                     severity = "high",
                     summary = f.Length > 300 ? f[..300] + "…" : f,
-                    evidence = "Found by Axiom's checks of the output",
+                    evidence = "Found by Yardcat's checks of the output",
                     suggestedFix = "Fix this in the output and keep everything else unchanged.",
                 }).ToList(),
             };

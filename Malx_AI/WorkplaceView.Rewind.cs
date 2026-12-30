@@ -79,6 +79,9 @@ namespace Malx_AI
                 body.Add(journals.Count == 0
                     ? "No agent file changes after this message."
                     : $"Undo {journals.Count} agent run{(journals.Count == 1 ? "" : "s")}: {files.Count} file{(files.Count == 1 ? "" : "s")} go back to how they were. Files you edited since are left alone.");
+                string[] notCovered = journals.SelectMany(j => j.Notes).Distinct().ToArray();
+                if (notCovered.Length > 0)
+                    body.Add("Not undone:\n• " + string.Join("\n• ", notCovered));
             }
             if (scope != RewindScope.FilesOnly)
                 body.Add($"Remove this message and the {laterMessages - 1} after it. Your message goes back in the box so you can edit and resend it.");
@@ -100,6 +103,7 @@ namespace Malx_AI
                 try
                 {
                     result = await Task.Run(() => WorkplaceRewind.UndoNewestFirst(roots, LoadJournal));
+                    _timesUndone++;
                 }
                 catch (Exception ex)
                 {
@@ -120,6 +124,14 @@ namespace Malx_AI
                     _undoableRuns.Remove(run);
                 }
                 _supersededRuns.RemoveAll(r => r.Journal.IsUndone || r.Blocker.IsUndone);
+            }
+
+            // Another session may be on screen by now; its messages stay.
+            index = _chatCards.IndexOf(message);
+            if (index < 0)
+            {
+                AppendVisibleNotice("The session was changed while rewinding, so no messages were removed.");
+                return;
             }
 
             string prompt = message.Content ?? string.Empty;

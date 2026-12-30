@@ -360,7 +360,7 @@ internal static class AgentSim
 
                 AgentRunResult result = await session.RunAsync(
                     effectiveGoal, AgentApprovalMode.Auto, model,
-                    (_, _, _) => Task.FromResult(AgentApprovalOutcome.Approve), _ => { }, cancel.Token,
+                    (call, _, _) => Task.FromResult(call.Outside != null ? AgentApprovalOutcome.Unanswered : AgentApprovalOutcome.Approve), _ => { }, cancel.Token,
                     initialHistory, allowList,
                     onStep: step =>
                     {

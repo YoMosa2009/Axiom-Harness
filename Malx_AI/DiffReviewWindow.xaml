@@ -149,7 +149,7 @@
         <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
             <TextBlock Text="Review changes" FontSize="17" FontWeight="SemiBold"/>
             <TextBlock x:Name="HintText" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap" Foreground="{DynamicResource DarkSecondaryBrush}"
-                       Text="Click a line to comment on it, Shift+click to pick a range. Comments go to Axiom together, so it can fix them in one pass."/>
+                       Text="Click a line to comment on it, Shift+click to pick a range. Comments go to Yardcat together, so it can fix them in one pass."/>
         </StackPanel>
 
         <ListBox x:Name="FileList" Grid.Row="1" Grid.RowSpan="2" Margin="0,0,12,0" BorderThickness="1" Padding="6"
@@ -195,7 +195,7 @@
             <TextBlock x:Name="CommentCountText" DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource DarkSecondaryBrush}" Text="No comments yet"/>
             <Button x:Name="SendButton" DockPanel.Dock="Right" Click="Send_Click" Height="32" Padding="16,0" IsEnabled="False"
-                    Style="{StaticResource PremiumButtonStyle}" ToolTip="Ctrl+Enter" Content="Send comments to Axiom"/>
+                    Style="{StaticResource PremiumButtonStyle}" ToolTip="Ctrl+Enter" Content="Send comments to Yardcat"/>
             <Button DockPanel.Dock="Right" Content="Close" Click="Close_Click" Height="32" Padding="14,0" Margin="0,0,8,0"
                     Style="{StaticResource SubtleButtonStyle}"/>
         </DockPanel>

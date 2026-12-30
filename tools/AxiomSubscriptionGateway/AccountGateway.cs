@@ -148,7 +148,7 @@ internal static class AccountGateway
                 || !header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)
                 || header.Parameter is null
                 || store.Authenticate(header.Parameter) is not { } account)
-                return LocalGateway.Error("Sign in to your Axiom account.", "sign_in_required", 401);
+                return LocalGateway.Error("Sign in to your Yardcat account.", "sign_in_required", 401);
 
             request.Response.Headers.CacheControl = "no-store";
             request.Items[RequestIdentity] = (account, header.Parameter);
@@ -234,7 +234,7 @@ internal static class AccountGateway
                     balance = ledger.GetBalance()
                 }),
                 TrialClaimStatus.Disabled => LocalGateway.Error("Free trials are not available right now.", "trial_unavailable", 404),
-                TrialClaimStatus.InvalidDevice => LocalGateway.Error("Update Axiom to start a free trial.", "trial_invalid_request", 400),
+                TrialClaimStatus.InvalidDevice => LocalGateway.Error("Update Yardcat to start a free trial.", "trial_invalid_request", 400),
                 TrialClaimStatus.AlreadyClaimed => LocalGateway.Error("This account already used its free trial.", "trial_already_used", 409),
                 TrialClaimStatus.EmailAlreadyClaimed => LocalGateway.Error("A free trial was already used with this email address.", "trial_email_used", 409),
                 TrialClaimStatus.DeviceAlreadyClaimed => LocalGateway.Error("A free trial was already used on this computer.", "trial_device_used", 409),
@@ -260,7 +260,7 @@ internal static class AccountGateway
                     && ledgerSchema.CountActivePaidAccounts() >= options.MaxActiveSubscribers)
                 {
                     return LocalGateway.Error(
-                        "The current Axiom Cloud Founding batch is full while new capacity opens. Check back shortly.",
+                        "The current Yardcat Cloud Founding batch is full while new capacity opens. Check back shortly.",
                         "founding_seats_full", 503);
                 }
 
@@ -342,12 +342,12 @@ internal static class AccountGateway
             app.MapPost(StripeTestWebhook.Path, (Func<HttpContext, Task<IResult>>)HandleStripeWebhookAsync);
             app.MapPost(StripeTestWebhook.LivePath, (Func<HttpContext, Task<IResult>>)HandleStripeWebhookAsync);
         }
-        app.MapGet("/stripe/test/checkout/complete", () => Results.Text("Return to Axiom and refresh payment."));
+        app.MapGet("/stripe/test/checkout/complete", () => Results.Text("Return to Yardcat and refresh payment."));
         app.MapGet("/stripe/test/checkout/cancel", () => Results.Text("Test Checkout canceled."));
-        app.MapGet("/stripe/test/portal/return", () => Results.Text("Return to Axiom to view your subscription."));
-        app.MapGet("/stripe/checkout/complete", () => Results.Text("Payment submitted. Return to Axiom and click Refresh billing."));
-        app.MapGet("/stripe/checkout/cancel", () => Results.Text("Checkout canceled. You can restart anytime in Axiom."));
-        app.MapGet("/stripe/portal/return", () => Results.Text("Return to Axiom to view your subscription."));
+        app.MapGet("/stripe/test/portal/return", () => Results.Text("Return to Yardcat to view your subscription."));
+        app.MapGet("/stripe/checkout/complete", () => Results.Text("Payment submitted. Return to Yardcat and click Refresh billing."));
+        app.MapGet("/stripe/checkout/cancel", () => Results.Text("Checkout canceled. You can restart anytime in Yardcat."));
+        app.MapGet("/stripe/portal/return", () => Results.Text("Return to Yardcat to view your subscription."));
 
         secure.MapGet("/models", () => LocalGateway.ModelCatalog(inference));
         secure.MapPost("/chat/completions", async (HttpContext context) =>

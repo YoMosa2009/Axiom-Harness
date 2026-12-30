@@ -2,8 +2,10 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <StartupObject>Malx_AI.Program</StartupObject>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -17,12 +19,20 @@
     <WebView2EnableCsWinRTProjection>false</WebView2EnableCsWinRTProjection>
     <!-- Source of truth for the GitHub release update check: bump this for every release
          so it matches the release tag (e.g. tag v1.4.0 -> Version 1.4.0). -->
-    <Version>1.18.0</Version>
+    <Version>1.19.0</Version>
     <ApplicationIcon>Assets\AxiomLogo.ico</ApplicationIcon>
     <!-- Task Manager and file properties show this name. -->
-    <AssemblyTitle>Axiom Harness</AssemblyTitle>
-    <Product>Axiom</Product>
+    <AssemblyTitle>Yardcat</AssemblyTitle>
+    <Product>Yardcat</Product>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The page that the remote control shows on the phone. lib is @noble/ciphers 2.5.0, unchanged (MIT, see THIRD-PARTY-NOTICES.md). -->
+    <EmbeddedResource Include="Remote\Page\**\*" LogicalName="RemotePage.$([System.String]::new('%(RecursiveDir)%(Filename)%(Extension)').Replace('\','.').Replace('/','.'))" />
+    <EmbeddedResource Include="Assets\Fonts\Geist-Regular.woff2" LogicalName="RemotePage.geist.woff2" />
+    <EmbeddedResource Include="Assets\Fonts\Geist-Bold.woff2" LogicalName="RemotePage.geist-bold.woff2" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Input and overlay internals are exercised by a smoke harness that drives them for real:
@@ -36,10 +46,15 @@
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
-    <PackageReference Include="LLamaSharp" Version="0.26.0" />
-    <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.26.0" />
+    <PackageReference Include="LLamaSharp" Version="1.1.2" />
+    <!-- The .Windows packages: the meta packages would pull the Linux natives too. The processor package is named
+         because its files do not come along through another package's reference. -->
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="1.1.2" />
+    <PackageReference Include="LLamaSharp.Backend.Cuda12.Windows" Version="1.1.2" />
+    <PackageReference Include="LLamaSharp.Backend.Vulkan.Windows" Version="1.1.2" />
     <PackageReference Include="Markdig" Version="0.37.0" />
     <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260508005" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
@@ -161,13 +176,15 @@
 
   <!-- Never ship developer/user runtime data with published packages. -->
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);ChatHistory\**;**/axiom_data.db*;**/mcp_connector_state*;**/*_client_secret.txt;**/*_client_id.txt;**/google_oauth*;**/todoist_client*;**/github_oauth*;**/workplace_session.json;**/chat_*.json;**/chats_index.json*;**/*_advanced_state.json*;**/chat_workspace_state.json*;**/smart_compaction_settings.json*;**/WebView2\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);ChatHistory\**;**/axiom_data.db*;**/mcp_connector_state*;**/own_mcp_servers*;**/mcp_own_servers*;**/*_client_secret.txt;**/*_client_id.txt;**/google_oauth*;**/todoist_client*;**/github_oauth*;**/workplace_session.json;**/chat_*.json;**/chats_index.json*;**/*_advanced_state.json*;**/chat_workspace_state.json*;**/smart_compaction_settings.json*;**/WebView2\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Update="ChatHistory\**\*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <Content Update="**/axiom_data.db*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <Content Update="**/mcp_connector_state*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+    <Content Update="**/own_mcp_servers*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+    <Content Update="**/mcp_own_servers*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <Content Update="**/*_client_secret.txt" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <Content Update="**/*_client_id.txt" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <Content Update="**/workplace_session.json" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
@@ -180,6 +197,8 @@
     <None Update="ChatHistory\**\*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <None Update="**/axiom_data.db*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <None Update="**/mcp_connector_state*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+    <None Update="**/own_mcp_servers*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+    <None Update="**/mcp_own_servers*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <None Update="**/*_client_secret.txt" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <None Update="**/*_client_id.txt" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
     <None Update="**/workplace_session.json" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
@@ -191,10 +210,11 @@
     <None Update="**/WebView2\**\*" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
   </ItemGroup>
 
-  <!-- The app starts as "Axiom Harness.exe". Malx_AI.exe stays as the same launcher because
-       V1.11 and earlier update only through it (see UpdateApplyService.MainExecutableFileName). -->
-  <Target Name="CopyAxiomHarnessLauncher" AfterTargets="Build" Condition="Exists('$(TargetDir)$(AssemblyName).exe')">
+  <!-- The app starts as Yardcat.exe. "Axiom Harness.exe" and Malx_AI.exe stay as the same launcher
+       because older copies update only through them (see UpdateApplyService.MainExecutableFileName). -->
+  <Target Name="CopyNamedLaunchers" AfterTargets="Build" Condition="Exists('$(TargetDir)$(AssemblyName).exe')">
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).exe" DestinationFiles="$(TargetDir)Axiom Harness.exe" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).exe" DestinationFiles="$(TargetDir)Yardcat.exe" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- Defense-in-depth: delete residual personal runtime files from the publish folder. -->
@@ -203,6 +223,7 @@
       <_ScrubPublishDir>$([System.IO.Path]::GetFullPath('$(PublishDir)'))</_ScrubPublishDir>
     </PropertyGroup>
     <Copy SourceFiles="$(_ScrubPublishDir)$(AssemblyName).exe" DestinationFiles="$(_ScrubPublishDir)Axiom Harness.exe" Condition="Exists('$(_ScrubPublishDir)$(AssemblyName).exe')" />
+    <Copy SourceFiles="$(_ScrubPublishDir)$(AssemblyName).exe" DestinationFiles="$(_ScrubPublishDir)Yardcat.exe" Condition="Exists('$(_ScrubPublishDir)$(AssemblyName).exe')" />
 
     <ItemGroup Condition="Exists('$(_ScrubPublishDir)')">
       <_UserDataDirs Include="$(_ScrubPublishDir)ChatHistory" />
@@ -215,6 +236,8 @@
 
       <_UserDataFiles Include="$(_ScrubPublishDir)axiom_data.db*" />
       <_UserDataFiles Include="$(_ScrubPublishDir)mcp_connector_state*" />
+      <_UserDataFiles Include="$(_ScrubPublishDir)own_mcp_servers*" />
+      <_UserDataFiles Include="$(_ScrubPublishDir)mcp_own_servers*" />
       <_UserDataFiles Include="$(_ScrubPublishDir)*_client_secret.txt" />
       <_UserDataFiles Include="$(_ScrubPublishDir)*_client_id.txt" />
       <_UserDataFiles Include="$(_ScrubPublishDir)google_oauth*" />
@@ -234,7 +257,7 @@
 
     <!-- Percent signs must be escaped as %25 so MSBuild does not treat them as metadata. -->
     <ItemGroup>
-      <_DataLocationLines Include="Axiom does not store chats, settings, API keys, Workplace sessions, or connector tokens inside this install folder." />
+      <_DataLocationLines Include="Yardcat does not store chats, settings, API keys, Workplace sessions, or connector tokens inside this install folder." />
       <_DataLocationLines Include="On first launch each user gets an empty profile under:" />
       <_DataLocationLines Include="  %25LOCALAPPDATA%25\Axiom" />
       <_DataLocationLines Include="Debug or Visual Studio runs use a separate profile:" />
@@ -243,11 +266,11 @@
 
       <_SmokeCmdLines Include="@echo off" />
       <_SmokeCmdLines Include="setlocal" />
-      <_SmokeCmdLines Include="rem Launches Axiom with an empty temporary profile so this machine LocalAppData Axiom data is not used." />
+      <_SmokeCmdLines Include="rem Launches Yardcat with an empty temporary profile so this machine LocalAppData Axiom data is not used." />
       <_SmokeCmdLines Include="set &quot;AXIOM_DATA_DIR=%25TEMP%25\Axiom-CleanSmoke-%25RANDOM%25%25RANDOM%25&quot;" />
       <_SmokeCmdLines Include="mkdir &quot;%25AXIOM_DATA_DIR%25&quot; &gt;nul 2&gt;&amp;1" />
       <_SmokeCmdLines Include="echo Using clean profile: %25AXIOM_DATA_DIR%25" />
-      <_SmokeCmdLines Include="start &quot;&quot; &quot;%25~dp0Axiom Harness.exe&quot;" />
+      <_SmokeCmdLines Include="start &quot;&quot; &quot;%25~dp0Yardcat.exe&quot;" />
       <_SmokeCmdLines Include="endlocal" />
     </ItemGroup>
 

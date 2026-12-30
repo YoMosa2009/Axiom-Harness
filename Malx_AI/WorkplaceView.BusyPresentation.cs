@@ -16,6 +16,7 @@ public partial class WorkplaceView
         set
         {
             bool changed = _workplaceProcessing != value;
+            if (changed && value) ForgetLastRun();
             _workplaceProcessing = value;
             void Update()
             {
@@ -23,6 +24,7 @@ public partial class WorkplaceView
                 {
                     if (value) BeginRunChangeSummary();
                     else CompleteRunChangeSummary();
+                    RunStartedOrEnded?.Invoke();
                 }
                 UpdateWorkplaceBusyPresentation();
             }

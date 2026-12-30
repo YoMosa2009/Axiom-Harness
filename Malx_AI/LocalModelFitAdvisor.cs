@@ -52,7 +52,8 @@ namespace Malx_AI
                 return bestGpuIndex;
 
             // On the processor, cap the size: bigger models run, but too slowly to enjoy.
-            double cpuLimitGb = hardware.LogicalCores >= 8 ? 3.0 : 1.5;
+            // Eight threads are four cores in most laptops, and a 4B model writes only a few words a second there.
+            double cpuLimitGb = hardware.LogicalCores >= 12 ? 3.0 : 1.5;
             int bestCpuIndex = -1;
             double bestCpuSize = double.NegativeInfinity;
             for (int i = 0; i < candidates.Count; i++)

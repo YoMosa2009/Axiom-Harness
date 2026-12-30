@@ -85,7 +85,7 @@ namespace Malx_AI
             try
             {
                 if (!LocalSpeechEngine.ModelReady)
-                    throw new DictationException("Axiom's speech model is missing from this installation. Install the latest Axiom update to restore it.");
+                    throw new DictationException("Yardcat's speech model is missing from this installation. Install the latest Yardcat update to restore it.");
 
                 SetStatus("Starting");
                 LocalSpeechEngine engine = await LocalSpeechEngine.StartAsync(_endSilenceMs,
@@ -431,7 +431,7 @@ namespace Malx_AI
                             peak = _segmenter.Peak;
                         if (peak == 0 && !Muted)
                         {
-                            _onProblem("Axiom hears only silence from the microphone. Windows may be blocking it for desktop apps: allow it in Settings › Privacy & security › Microphone.");
+                            _onProblem("Yardcat hears only silence from the microphone. Windows may be blocking it for desktop apps: allow it in Settings › Privacy & security › Microphone.");
                             return;
                         }
                     }

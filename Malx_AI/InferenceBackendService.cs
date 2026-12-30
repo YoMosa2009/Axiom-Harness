@@ -13,23 +13,28 @@ namespace Malx_AI
 {
     public static class ModelInferenceProfiles
     {
-        public const string DefaultQwen3DisplayName = "Axiom Qwen3-4B";
-        public const string DefaultQwen3FileName = "Qwen3-4B-Q4_K_M.gguf";
-        public const string DefaultQwen3DownloadUrl = "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf?download=true";
-        public const string DefaultQwen3Sha256 = "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328";
-        public const long DefaultQwen3FileSizeBytes = 2497280640;
+        public const string DefaultQwen3DisplayName = "Yardcat Qwen3.5-4B";
+        public const string DefaultQwen3FileName = "Qwen3.5-4B-Q4_K_M.gguf";
+        public const string DefaultQwen3DownloadUrl = "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf?download=true";
+        public const string DefaultQwen3Sha256 = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14";
+        public const long DefaultQwen3FileSizeBytes = 3032091584;
+
+        private static readonly string[] NamedSizes =
+        [
+            "Qwen3.5-0.8B", "Qwen3.5-2B", "Qwen3.5-4B", "Qwen3.5-9B",
+            "Qwen3-0.6B", "Qwen3-1.7B", "Qwen3-4B", "Qwen3-8B"
+        ];
 
         public static string GetQwen3DisplayName(string? modelPath)
         {
             string fileName = Path.GetFileNameWithoutExtension(modelPath ?? string.Empty);
-            if (fileName.Contains("Qwen3-0.6B", StringComparison.OrdinalIgnoreCase))
-                return "Axiom Qwen3-0.6B";
-            if (fileName.Contains("Qwen3-1.7B", StringComparison.OrdinalIgnoreCase))
-                return "Axiom Qwen3-1.7B";
-            if (fileName.Contains("Qwen3-8B", StringComparison.OrdinalIgnoreCase))
-                return "Axiom Qwen3-8B";
+            foreach (string size in NamedSizes)
+            {
+                if (fileName.Contains(size, StringComparison.OrdinalIgnoreCase))
+                    return "Yardcat " + size;
+            }
 
-            return DefaultQwen3DisplayName;
+            return fileName.Length > 0 ? fileName : DefaultQwen3DisplayName;
         }
 
         public static readonly InferenceParams Qwen3NonThinkingParams = new InferenceParams
@@ -117,26 +122,27 @@ namespace Malx_AI
         {
             var profile = HardwareProfiler.Capture();
             bool gpuRequested = mode == InferenceComputeMode.GpuAccelerated;
-            bool gpuRuntimeAvailable = HardwareProfiler.IsNvidiaRuntimeAvailable();
 
             // NativeBackendInit.Configure() was already called in App.xaml.cs at startup.
             // The native library is locked in by this point. We only allow GPU layers
-            // if the backend was actually configured for CUDA at startup.
-            bool allowGpu = gpuRequested && profile.HasNvidiaGpu && NativeBackendInit.GpuConfigured;
+            // if a backend for the card was actually configured at startup.
+            bool allowGpu = gpuRequested && profile.HasUsableGpu && NativeBackendInit.GpuConfigured;
 
             if (gpuRequested && !NativeBackendInit.GpuConfigured)
             {
-                Debug.WriteLine($"[InferenceBackendService] GPU requested but NativeBackendInit did not configure CUDA. Reason: {NativeBackendInit.DiagnosticMessage}");
+                Debug.WriteLine($"[InferenceBackendService] GPU requested but NativeBackendInit did not configure a card. Reason: {NativeBackendInit.DiagnosticMessage}");
             }
 
             var parameters = HardwareProfiler.BuildSafeModelParams(modelPath, requestedContext, profile, allowGpu);
 
-            string backend = parameters.GpuLayerCount > 0 ? "CUDA" : "CPU";
+            string backend = parameters.GpuLayerCount > 0 ? NativeBackendInit.GpuBackendName : "CPU";
             string reason = parameters.GpuLayerCount > 0
-                ? $"GPU mode active on {profile.PrimaryGpuName} (compute {profile.GpuComputeCapability:0.0}, FlashAttn {(parameters.FlashAttention == true ? "on" : "off")})."
-                : BuildCpuReason(mode, profile, gpuRuntimeAvailable);
+                ? $"GPU mode active on {profile.PrimaryGpuName} ({NativeBackendInit.GpuBackendName}{(profile.GpuComputeCapability > 0 ? $", compute {profile.GpuComputeCapability:0.0}" : string.Empty)}, FlashAttn {(parameters.FlashAttention == true ? "on" : "off")})."
+                : BuildCpuReason(mode, profile);
+            if (parameters.TensorBufferOverrides.Count > 0)
+                reason += " Expert weights stay in normal memory.";
 
-            Debug.WriteLine($"[InferenceBackendService] Plan: backend={backend}, requestedMode={mode}, gpuLayers={parameters.GpuLayerCount}, ctx={parameters.ContextSize}, flashAttn={parameters.FlashAttention}, allowGpu={allowGpu}, nvidiaSmi={gpuRuntimeAvailable}, nativeInit={NativeBackendInit.DiagnosticMessage}");
+            Debug.WriteLine($"[InferenceBackendService] Plan: backend={backend}, requestedMode={mode}, gpuLayers={parameters.GpuLayerCount}, ctx={parameters.ContextSize}, flashAttn={parameters.FlashAttention}, allowGpu={allowGpu}, nativeInit={NativeBackendInit.DiagnosticMessage}");
 
             return new InferenceBackendPlan
             {
@@ -157,7 +163,7 @@ namespace Malx_AI
             var profile = HardwareProfiler.Capture();
             var parameters = HardwareProfiler.BuildParamsForCachedWeights(modelPath, requestedContext, profile, cachedGpuLayerCount);
 
-            string backend = parameters.GpuLayerCount > 0 ? "CUDA" : "CPU";
+            string backend = parameters.GpuLayerCount > 0 ? NativeBackendInit.GpuBackendName : "CPU";
             string reason = parameters.GpuLayerCount > 0
                 ? $"Reusing cached weights on {profile.PrimaryGpuName} ({parameters.GpuLayerCount} GPU layers)."
                 : "Reusing cached CPU weights.";
@@ -216,7 +222,7 @@ namespace Malx_AI
             return HardwareProfiler.GetRecommendedModeLabel(profile);
         }
 
-        private static string BuildCpuReason(InferenceComputeMode mode, HardwareProfile profile, bool gpuRuntimeAvailable)
+        private static string BuildCpuReason(InferenceComputeMode mode, HardwareProfile profile)
         {
             if (mode == InferenceComputeMode.CpuOnly)
             {
@@ -225,22 +231,17 @@ namespace Malx_AI
 
             if (!NativeBackendInit.GpuConfigured)
             {
-                return $"CUDA backend not available ({NativeBackendInit.DiagnosticMessage}); using CPU mode.";
+                return $"{NativeBackendInit.GpuBackendName} backend not available ({NativeBackendInit.DiagnosticMessage}); using CPU mode.";
             }
 
-            if (!profile.HasNvidiaGpu)
+            if (!profile.HasUsableGpu)
             {
-                if (profile.HasAmdGpu)
-                {
-                    return "AMD GPU detected. CUDA backend requires NVIDIA; using CPU mode.";
-                }
-
-                return "No NVIDIA GPU detected; using CPU mode.";
+                return "No graphics card that Yardcat can use was detected; using CPU mode.";
             }
 
-            if (!gpuRuntimeAvailable && profile.AvailableVramBytes <= 0)
+            if (profile.AvailableVramBytes <= 0)
             {
-                return "NVIDIA GPU detected, but free VRAM could not be probed and the safety planner could not fit GPU layers; using CPU mode.";
+                return "Graphics card detected, but its free memory could not be probed and the safety planner could not fit GPU layers; using CPU mode.";
             }
 
             return "GPU mode requested, but parameters resolved to CPU safety profile.";

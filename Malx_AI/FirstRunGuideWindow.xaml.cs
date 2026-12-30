@@ -34,13 +34,16 @@ namespace Malx_AI
         // Plain-language blurbs, keyed by GGUF file name so a reordered list keeps them right.
         private static readonly Dictionary<string, string> ModelBlurbs = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["Qwen3-0.6B-Q4_0.gguf"] = "Tiny and quick. Fine for short questions; struggles with longer tasks.",
-            ["Qwen3-1.7B-Q4_K_M.gguf"] = "Small. Good for everyday chat on modest hardware.",
-            ["Qwen3-4B-Q4_K_M.gguf"] = "Balanced. Good answers, coding help and tool use.",
-            ["Qwen3-8B-Q4_K_M.gguf"] = "The strongest of these. Best answers; wants a graphics card or plenty of memory."
+            ["Qwen3.5-0.8B-Q4_0.gguf"] = "Tiny and quick. Fine for short questions; struggles with longer tasks.",
+            ["Qwen3.5-2B-Q4_K_M.gguf"] = "Small. Good for everyday chat on modest hardware.",
+            ["Qwen3.5-4B-Q4_K_M.gguf"] = "Balanced. Good answers, coding help and tool use.",
+            ["Qwen3.5-9B-Q4_K_M.gguf"] = "The strongest of these. Best answers; wants a graphics card or plenty of memory."
         };
 
+        private const string EarlierBlurb = "Downloaded earlier and still on this computer.";
+
         private readonly IReadOnlyList<ModelDownloadRecommendation> _models = DefaultModelDownloadService.AvailableModels;
+        private readonly IReadOnlyList<ModelDownloadRecommendation> _earlier = DefaultModelDownloadService.EarlierDownloads();
         private readonly List<ModelCard> _cards = [];
         private ModelDownloadRecommendation? _selected;
         private CancellationTokenSource? _downloadCancellation;
@@ -139,12 +142,13 @@ namespace Malx_AI
             double vramGb = hardware.TotalVramGb > 0 ? hardware.TotalVramGb : hardware.AvailableVramGb;
             (GpuSummaryText.Text, GpuSummaryText.ToolTip) = hardware switch
             {
-                { HasNvidiaGpu: true } when vramGb > 0 => ($"{hardware.PrimaryGpuName} · {Math.Round(vramGb):0} GB", "Models that fit in this card's memory run fastest."),
-                { HasNvidiaGpu: true } => (hardware.PrimaryGpuName, "Axiom couldn't read this card's memory size."),
+                { IntegratedGpu: true } => (CleanGpuName(hardware.PrimaryGpuName), "Built-in graphics that share the computer's memory. Off at first; you can turn them on in Settings."),
+                { HasUsableGpu: true } when vramGb > 0 => ($"{hardware.PrimaryGpuName} · {Math.Round(vramGb):0} GB", "Models that fit in this card's memory run fastest."),
+                { HasUsableGpu: true } => (hardware.PrimaryGpuName, "Yardcat couldn't read this card's memory size."),
                 _ when IsKnownGpuName(hardware.PrimaryGpuName) => (
                     $"{CleanGpuName(hardware.PrimaryGpuName)} (not used)",
-                    "Axiom speeds up NVIDIA graphics cards only, so models run on the processor."),
-                _ => ("None that Axiom can use", "Models will run on the processor.")
+                    "Yardcat can't use this card, so models run on the processor."),
+                _ => ("None that Yardcat can use", "Models will run on the processor.")
             };
 
             BuildModelCards(DefaultModelDownloadService.ToFitHardware(hardware));
@@ -181,6 +185,14 @@ namespace Malx_AI
                 Select(_models[recommended]);
             else if (_models.Count > 0)
                 Select(_models[Math.Min(1, _models.Count - 1)]);
+
+            // Models fetched by an earlier version, listed after the current ones and never recommended.
+            foreach (ModelDownloadRecommendation model in _earlier)
+            {
+                ModelCard card = CreateModelCard(model, model.Manifest.ExpectedSizeBytes / 1024d / 1024d / 1024d, null, false);
+                _cards.Add(card);
+                ModelListPanel.Children.Add(card.Button);
+            }
         }
 
         private ModelCard CreateModelCard(ModelDownloadRecommendation model, double sizeGb, LocalModelFitResult? fit, bool isRecommended)
@@ -188,11 +200,11 @@ namespace Malx_AI
             var dot = new Ellipse { Width = 14, Height = 14, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center };
             dot.SetResourceReference(Shape.StrokeProperty, "BorderStrongBrush");
 
-            var name = new TextBlock { Text = model.DisplayName.Replace("Axiom ", string.Empty), FontSize = 14, FontWeight = FontWeights.SemiBold };
+            var name = new TextBlock { Text = model.DisplayName.Replace("Yardcat ", string.Empty), FontSize = 14, FontWeight = FontWeights.SemiBold };
             string fileName = System.IO.Path.GetFileName(model.Manifest.DestinationPath);
             var blurb = new TextBlock
             {
-                Text = ModelBlurbs.TryGetValue(fileName, out string? blurbText) ? blurbText : fileName,
+                Text = _earlier.Contains(model) ? EarlierBlurb : ModelBlurbs.TryGetValue(fileName, out string? blurbText) ? blurbText : fileName,
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 3, 0, 0)
@@ -201,7 +213,7 @@ namespace Malx_AI
 
             var fitLine = new TextBlock
             {
-                Text = $"{sizeGb:0.0} GB download" + (fit == null ? string.Empty : " · " + fit.Summary),
+                Text = $"{sizeGb:0.0} GB {(_earlier.Contains(model) ? "on disk" : "download")}" + (fit == null ? string.Empty : " · " + fit.Summary),
                 FontSize = 11,
                 Margin = new Thickness(0, 4, 0, 0)
             };
@@ -280,7 +292,8 @@ namespace Malx_AI
             }
 
             double sizeGb = model.Manifest.ExpectedSizeBytes / 1024d / 1024d / 1024d;
-            DownloadButton.Content = $"Download {model.DisplayName.Replace("Axiom ", string.Empty)} ({sizeGb:0.0} GB)";
+            string shortName = model.DisplayName.Replace("Yardcat ", string.Empty);
+            DownloadButton.Content = _earlier.Contains(model) ? $"Use {shortName}" : $"Download {shortName} ({sizeGb:0.0} GB)";
             DownloadButton.IsEnabled = true;
         }
 
@@ -288,6 +301,14 @@ namespace Malx_AI
         {
             if (_isDownloading || _selected == null)
                 return;
+
+            if (_earlier.Contains(_selected))
+            {
+                DownloadedModelPath = _selected.Manifest.DestinationPath;
+                Outcome = FirstRunGuideOutcome.ModelDownloaded;
+                DialogResult = true;
+                return;
+            }
 
             _isDownloading = true;
             _downloadCancellation = new CancellationTokenSource();

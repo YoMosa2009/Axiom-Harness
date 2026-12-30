@@ -208,7 +208,7 @@ namespace Malx_AI.Mcp
 
         public static string BuildGoogleSetupMessage()
             => "Google sign-in is not set up yet.\n\n" +
-               "Axiom needs a Google Cloud Desktop OAuth client id + secret " +
+               "Yardcat needs a Google Cloud Desktop OAuth client id + secret " +
                "so Connect can open a single browser login.\n\n" +
                "Place them here (one value per file):\n" +
                $"  {SharedGoogleClientIdPath}\n" +

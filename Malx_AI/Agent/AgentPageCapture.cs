@@ -29,6 +29,13 @@ namespace Malx_AI.Agent
         public static async Task<AgentScreenshot> CaptureAsync(string url, AgentScope scope, CancellationToken token)
         {
             Uri uri = ResolveUrl(url, scope);
+            // The capture browser runs outside the sandbox and follows links and file: addresses on its own.
+            using ConfinedPageServer? local = uri.IsFile && ConfinedFiles.Needed(scope) ? new ConfinedPageServer(scope) : null;
+            if (local != null)
+            {
+                AgentScreenshot shot = await CaptureOnceAsync(new Uri(local.Address(uri)), token).ConfigureAwait(false);
+                return shot with { Description = local.Shown(shot.Description) };
+            }
             try
             {
                 return await CaptureOnceAsync(uri, token).ConfigureAwait(false);
@@ -43,14 +50,23 @@ namespace Malx_AI.Agent
             }
         }
 
+        /// <summary>Whether the file is a PNG up to its closing block, so nothing of the picture is missing.</summary>
+        internal static bool IsWhole(string png)
+        {
+            if (!File.Exists(png)) return false;
+            byte[] bytes = File.ReadAllBytes(png);
+            return bytes.Length > 45 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+                && bytes.AsSpan(bytes.Length - 8, 4).SequenceEqual("IEND"u8);
+        }
+
         private static async Task<AgentScreenshot> CaptureOnceAsync(Uri uri, CancellationToken token)
         {
             DetectedBrowserInfo? browser = BrowserControlService.GetInstalledBrowserCandidates()
                 .FirstOrDefault(b => b.BrowserId is "edge" or "chrome" or "brave");
             if (browser == null)
-                throw new InvalidOperationException("Background page capture requires an installed Edge, Chrome or Brave browser. No visible browser was opened.");
+                throw new InvalidOperationException($"Background page capture requires an installed {AgentShellHost.ForSystem("Edge, Chrome or Brave", "Edge, Chrome, Chromium or Brave")} browser. No visible browser was opened.");
 
-            string work = Path.Combine(Path.GetTempPath(), "AxiomPageCapture", Guid.NewGuid().ToString("N"));
+            string work = Path.Combine(BrowserControlService.ScratchFolder(browser.ExecutablePath, "AxiomPageCapture"), Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             string png = Path.Combine(work, "page.png");
             var start = new ProcessStartInfo(browser.ExecutablePath)
@@ -60,12 +76,14 @@ namespace Malx_AI.Agent
             };
             foreach (string arg in new[] { "--headless=new", "--no-first-run", "--no-default-browser-check",
                 "--disable-extensions", "--disable-background-networking", "--hide-scrollbars",
-                "--window-size=1280,900", "--virtual-time-budget=2000",
-                "--user-data-dir=" + Path.Combine(work, "profile"), "--screenshot=" + png, uri.AbsoluteUri })
+                "--window-size=1280,900", "--virtual-time-budget=2000" }.Concat(BrowserControlService.SystemSwitches)
+                .Append("--user-data-dir=" + Path.Combine(work, "profile")).Append("--screenshot=" + png).Append(uri.AbsoluteUri))
                 start.ArgumentList.Add(arg);
 
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(25));
+            // A Mac that had just started needed more than 25 seconds for a plain page.
+            int seconds = OperatingSystem.IsWindows() ? 25 : 60;
+            deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
             using var process = new Process { StartInfo = start };
             bool started = false;
             try
@@ -77,7 +95,8 @@ namespace Malx_AI.Agent
                 Task<string> stderr = process.StandardError.ReadToEndAsync(deadline.Token);
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
                 await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-                if (process.ExitCode != 0 || !File.Exists(png))
+                // On a busy computer Chrome can finish the picture and then be ended by its own watchdog while it closes.
+                if (process.ExitCode != 0 && !IsWhole(png) || !File.Exists(png))
                     throw new InvalidOperationException(
                         $"The background browser could not render the page (exit code {process.ExitCode}). "
                         // A live Hybrid run on 2026-12-17 spent seven minutes and 20 steps working round
@@ -86,7 +105,9 @@ namespace Malx_AI.Agent
                             ? "The capture browser failed, not necessarily the page. Do not rebuild the page, download libraries or start a server "
                                 + "to work round it: check the file another way (read it back, or a syntax check) and finish, saying the visual check could not run. "
                             : "If the page comes from a local server, check that the server is running and answers this URL. ")
-                        + "No desktop windows were changed.");
+                        + "No desktop windows were changed.")
+                        // What the browser itself said, for the log and the tests; not for the model.
+                        { Data = { ["browser"] = browser.BrowserId + ": " + (stderr.Result.Length > 2000 ? stderr.Result[^2000..] : stderr.Result) } };
                 byte[] bytes = await File.ReadAllBytesAsync(png, deadline.Token).ConfigureAwait(false);
                 if (bytes.Length < 24 || !bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
                     throw new InvalidOperationException("The background browser did not return a PNG image.");
@@ -97,7 +118,7 @@ namespace Malx_AI.Agent
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                throw new TimeoutException("Background page capture exceeded 25 seconds and was stopped. No desktop windows were changed.");
+                throw new TimeoutException($"Background page capture exceeded {seconds} seconds and was stopped. No desktop windows were changed.");
             }
             finally
             {
@@ -105,7 +126,7 @@ namespace Malx_AI.Agent
                 // user's browser, which runs with a different user-data directory.
                 if (started)
                 {
-                    try { if (!process.HasExited) { process.Kill(entireProcessTree: true); process.WaitForExit(3000); } }
+                    try { if (!process.HasExited) { ProcessTree.Kill(process); process.WaitForExit(3000); } }
                     catch { }
                 }
                 try { Directory.Delete(work, recursive: true); } catch { }

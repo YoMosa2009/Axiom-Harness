@@ -11,6 +11,8 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Malx_AI.Mcp;
+using static Malx_AI.ChatToolSet;
+using static Malx_AI.PythonSandboxCode;
 
 namespace Malx_AI
 {
@@ -23,7 +25,7 @@ namespace Malx_AI
         {
             try
             {
-                _mcpConnectorService = new McpConnectorService(_database);
+                _mcpConnectorService = new McpConnectorService(new McpSecureStore(_database));
                 _mcpConnectorService.Changed += () =>
                 {
                     Dispatcher.InvokeAsync(() =>
@@ -61,11 +63,7 @@ namespace Malx_AI
                 bool google = Mcp.McpOAuthConfig.IsGoogleAppConfigured();
                 bool github = Mcp.McpOAuthConfig.IsGitHubAppConfigured();
                 bool todoist = Mcp.McpOAuthConfig.IsTodoistAppConfigured();
-                McpOAuthAppStatusText.Text =
-                    $"Google: {(google ? "ready" : "missing client id/secret")} · " +
-                    $"GitHub: {(github ? "ready" : "missing client id")} · " +
-                    $"Todoist: {(todoist ? "ready" : "missing client id/secret")}\n" +
-                    $"Shared folder: {Mcp.McpOAuthConfig.SharedOAuthRoot}";
+                McpOAuthAppStatusText.Text = McpConnectorTexts.OAuthAppStatus(google, github, todoist);
             }
             catch (Exception ex)
             {
@@ -112,7 +110,7 @@ namespace Malx_AI
                 {
                 McpConnectorsCloudHintText.Text = cloudReady
                     ? "Click Connect — sign in with Google in your browser. Full Gmail + Drive tools (read/write/share). After app updates that add permissions, Disconnect and Connect again. Type @ in chat to mention a connector."
-                    : "Connect anytime. Tools activate when Cloud Mode is on with Axiom Cloud or an OpenRouter key. Type @ in chat to mention a connector.";
+                    : "Connect anytime. Connected tools work in Chat, with cloud models and with models on this computer that can call tools. Type @ in chat to mention a connector.";
                 }
 
                 RefreshMcpOAuthAppStatusUi();
@@ -533,13 +531,7 @@ namespace Malx_AI
                     try { Clipboard.SetText(userCode); } catch { /* ignore */ }
                     SetMcpConnectProgress($"GitHub code: {userCode}  (copied — paste it in the browser)", visible: true);
                     AxiomDialog.Show(
-                        "Enter this code on the GitHub page:\n\n" +
-                        "        " + userCode + "\n\n" +
-                        "(It is also copied to your clipboard — Ctrl+V on the GitHub page.)\n\n" +
-                        "1. Paste/type the code on GitHub\n" +
-                        "2. Click Continue and Authorize Axiom\n" +
-                        "3. Return here — Axiom finishes automatically\n\n" +
-                        "Page: " + verifyUri,
+                        McpConnectorTexts.GitHubDeviceCode(userCode, verifyUri),
                         "GitHub device code",
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
@@ -752,7 +744,7 @@ namespace Malx_AI
             var completeSpans = mentions.Where(m => m.IsComplete).OrderBy(m => m.Start).ToList();
             int cursor = 0;
             Brush normal = AppTheme.Brush(p => p.Text);
-            Brush gold = AppTheme.Brush(p => p.Accent);
+            Brush accent = AppTheme.Brush(p => p.Accent);
 
             foreach (McpMentionSpan span in completeSpans)
             {
@@ -766,7 +758,7 @@ namespace Malx_AI
 
                 InputBoxMentionOverlay.Inlines.Add(new Run(text.Substring(span.Start, span.Length))
                 {
-                    Foreground = gold,
+                    Foreground = accent,
                     FontWeight = FontWeights.SemiBold
                 });
                 cursor = span.Start + span.Length;

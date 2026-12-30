@@ -6,7 +6,7 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $OutputDir = Join-Path $repoRoot "artifacts\Axiom-Release"
 $zipPath = Join-Path $repoRoot "artifacts\Axiom-v1.6.0-win-x64-clean.zip"
 
-if (-not (Test-Path -LiteralPath (Join-Path $OutputDir "Axiom Harness.exe"))) {
+if (-not (Test-Path -LiteralPath (Join-Path $OutputDir "Yardcat.exe"))) {
 	throw "Published exe missing at $OutputDir. Run Publish-CleanRelease.ps1 first."
 }
 
@@ -30,6 +30,8 @@ foreach ($name in $dirNames) {
 $patterns = @(
 	"axiom_data.db*",
 	"mcp_connector_state*",
+	"own_mcp_servers*",
+	"mcp_own_servers*",
 	"*_client_secret.txt",
 	"*_client_id.txt",
 	"google_oauth*",
@@ -51,7 +53,7 @@ foreach ($pattern in $patterns) {
 }
 
 $dataLocation = @"
-Axiom does not store chats, settings, API keys, Workplace sessions, or connector tokens inside this install folder.
+Yardcat does not store chats, settings, API keys, Workplace sessions, or connector tokens inside this install folder.
 On first launch each user gets an empty profile under:
   %LOCALAPPDATA%\Axiom
 
@@ -66,16 +68,16 @@ Set-Content -LiteralPath (Join-Path $OutputDir "DATA_LOCATION.txt") -Value $data
 $smokeCmd = @"
 @echo off
 setlocal
-rem Launches Axiom with an empty temporary profile so this machine's %LOCALAPPDATA%\Axiom data is not used.
+rem Launches Yardcat with an empty temporary profile so this machine's %LOCALAPPDATA%\Axiom data is not used.
 set "AXIOM_DATA_DIR=%TEMP%\Axiom-CleanSmoke-%RANDOM%%RANDOM%"
 mkdir "%AXIOM_DATA_DIR%" >nul 2>&1
 echo Using clean profile: %AXIOM_DATA_DIR%
-start "" "%~dp0Axiom Harness.exe"
+start "" "%~dp0Yardcat.exe"
 endlocal
 "@
 Set-Content -LiteralPath (Join-Path $OutputDir "RUN-CLEAN-SMOKE-TEST.cmd") -Value $smokeCmd -Encoding ASCII
 
-$forbiddenNameRegex = [regex]::new('(?i)^(chat_\d+\.json.*|chats_index\.json.*|workplace_session\.json.*|.*_advanced_state\.json.*|chat_workspace_state\.json.*|smart_compaction_settings\.json.*|axiom_data\.db.*|mcp_connector_state.*|.*_client_secret\.txt|.*_client_id\.txt|google_oauth.*|todoist_client.*|github_oauth.*|.*\.dpapi)$')
+$forbiddenNameRegex = [regex]::new('(?i)^(chat_\d+\.json.*|chats_index\.json.*|workplace_session\.json.*|.*_advanced_state\.json.*|chat_workspace_state\.json.*|smart_compaction_settings\.json.*|axiom_data\.db.*|mcp_connector_state.*|own_mcp_servers.*|mcp_own_servers.*|.*_client_secret\.txt|.*_client_id\.txt|google_oauth.*|todoist_client.*|github_oauth.*|.*\.dpapi)$')
 $forbiddenDirRegex = [regex]::new('(?i)^(ChatHistory|WebView2|logs|KvStates|CouncilKvStates|WorkplaceExports)$')
 $dirty = New-Object System.Collections.Generic.List[string]
 

@@ -41,7 +41,7 @@ namespace Malx_AI.Tests
             WorkplaceGoalState restored = JsonSerializer.Deserialize<WorkplaceGoalState>(JsonSerializer.Serialize(goal))!;
             WorkplaceGoals.RestoreAfterRestart(restored);
             Assert.Equal(WorkplaceGoalStatus.Paused, restored.Status);
-            Assert.Contains("Axiom was closed", restored.StatusReason);
+            Assert.Contains("Yardcat was closed", restored.StatusReason);
             Assert.Contains("Files may have changed", WorkplaceGoals.BuildRunPrompt(restored, resumedAfterPause: true));
         }
 

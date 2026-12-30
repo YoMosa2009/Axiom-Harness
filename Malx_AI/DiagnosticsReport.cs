@@ -113,7 +113,9 @@ namespace Malx_AI
             result = Regex.Replace(result, @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", "<email>");
             result = Regex.Replace(result, @"(?<![A-Za-z0-9])/(?:home|Users|mnt|var|tmp)/[^\s'""<>]*", "<path>");
             // Quoted fragments are where user text usually lands ("Could not parse 'their words'").
-            result = Regex.Replace(result, @"'[^'\r\n]{24,}'|""[^""\r\n]{24,}""", "<text>");
+            // Short ones too. An apostrophe inside a word is not a quote, and a quote that is never closed counts to the end.
+            result = Regex.Replace(result, @"(?<!\w)'.*?(?:'(?!\w)|\z)|"".*?(?:""|\z)|`.*?(?:`|\z)|[“„”].*?(?:[”“]|\z)|‘.*?(?:’(?!\w)|\z)|«.*?(?:»|\z)|「.*?(?:」|\z)|『.*?(?:』|\z)",
+                "<text>", RegexOptions.Singleline);
             result = Regex.Replace(result, @"\s+", " ").Trim();
             return result.Length <= MaxMessageChars ? result : result[..MaxMessageChars] + "…";
         }

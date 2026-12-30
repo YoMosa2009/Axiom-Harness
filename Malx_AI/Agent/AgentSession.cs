@@ -16,7 +16,10 @@ namespace Malx_AI.Agent
     {
         Approve,
         ApproveAlways,
-        Deny
+        Deny,
+
+        /// <summary>Nobody was there to answer.</summary>
+        Unanswered
     }
 
     public sealed record AgentStep(AgentToolCall Call, AgentPermission Permission, AgentToolResult? Result, string Note,
@@ -27,7 +30,9 @@ namespace Malx_AI.Agent
         IReadOnlyList<AgentStep> Steps,
         bool StoppedOnStepLimit,
         bool Cancelled,
-        IReadOnlyList<AgentExchange>? Exchanges = null);
+        IReadOnlyList<AgentExchange>? Exchanges = null,
+        // The run ended because something went wrong, and the message says what.
+        bool Failed = false);
 
     /// <summary>Which lines of one file this run has been shown.</summary>
     internal sealed class AgentReadCoverage
@@ -111,6 +116,13 @@ namespace Malx_AI.Agent
         /// <summary>How often one exact call may run in a single task before it is blocked.</summary>
         private const int MaxIdenticalCallsPerRun = 2;
 
+        /// <summary>After this many a run stops asking about commands that leave the project: nobody should be worn down to a yes.</summary>
+        private const int MaxOutsideDeclined = 3;
+
+        internal static readonly string OutsideUnanswered =
+            "Refused: this command leaves the project folder, so it needs a yes from the user, and nobody is there to give one right now. It did not run. "
+            + "Do the work inside the project folder (" + AgentShellHost.ForSystem("$env:TEMP", "$TMPDIR") + " leads to a temporary folder of its own), and name in your summary what still needs their yes.";
+
         /// <summary>
         /// The live checklist the model keeps with update_plan. Set before a run to carry an
         /// earlier turn's plan forward; read afterwards to keep it.
@@ -182,6 +194,34 @@ namespace Malx_AI.Agent
         /// <summary>Steps without a plan update, while steps are still open, before the plan is shown again.</summary>
         internal const int PlanReminderInterval = 8;
 
+        /// <summary>True while the run works on its own (a goal): a command that leaves the project is then refused at once instead of asked about.</summary>
+        internal Func<bool>? RunsAlone { get; set; }
+
+        /// <summary>How long a question about a command that leaves the project waits before it counts as unanswered.</summary>
+        internal TimeSpan OutsideAnswerTime { get; set; } = TimeSpan.FromMinutes(5);
+
+        /// <summary>Asks about a command that leaves the project. Only an answer from the card is a yes.</summary>
+        private async Task<AgentApprovalOutcome> AskOutsideAsync(AgentApprovalRequest ask, AgentToolCall call, string reason, CancellationToken token)
+        {
+            if (RunsAlone?.Invoke() == true)
+                return AgentApprovalOutcome.Unanswered;
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
+            waiting.CancelAfter(OutsideAnswerTime);
+            AgentApprovalOutcome outcome;
+            try
+            {
+                outcome = await ask(call, reason, waiting.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                return AgentApprovalOutcome.Unanswered;
+            }
+            // The card closes itself with a no when the time is up.
+            return outcome == AgentApprovalOutcome.Deny && waiting.IsCancellationRequested && !token.IsCancellationRequested
+                ? AgentApprovalOutcome.Unanswered
+                : outcome;
+        }
+
         public AgentSession(AgentScope scope, int maxSteps, AgentToolExecutor? executor = null)
         {
             _scope = scope ?? AgentScope.WholeComputer();
@@ -217,8 +257,9 @@ namespace Malx_AI.Agent
             }
 
             if (!string.IsNullOrWhiteSpace(model.Unavailable))
-                return new AgentRunResult(model.Unavailable!, [], false, false, []);
+                return new AgentRunResult(model.Unavailable!, [], false, false, [], Failed: true);
 
+            WindowsBox.Warm(_scope);
             var steps = new List<AgentStep>();
             // Waits inside tools end early when the user writes (AgentToolExecutor.MessageInbox).
             _executor.MessageInbox = inbox;
@@ -268,6 +309,8 @@ namespace Malx_AI.Agent
             int stepsWithoutProgress = 0;
             var seenResults = new HashSet<string>(StringComparer.Ordinal);
             int blockedInARow = 0;
+            int outsideDeclined = 0;
+            bool nobodyAnswers = false;
             int recallsInARow = 0;
             int worldChanges = 0;
             int pausesForMessages = 0;
@@ -317,7 +360,7 @@ namespace Malx_AI.Agent
             {
                 if (verificationPasses < MaxVerificationPasses)
                 {
-                    IReadOnlyList<string> problems = AgentWorkVerifier.FindProblems(answer, steps, _scope.WorkingDirectory);
+                    IReadOnlyList<string> problems = AgentWorkVerifier.FindProblems(answer, steps, _scope.WorkingDirectory, _scope);
                     if (problems.Count > 0)
                     {
                         verificationPasses++;
@@ -461,6 +504,7 @@ namespace Malx_AI.Agent
                     return false;
 
                 IReadOnlyList<string> messages = inbox.TakeAll();
+                nobodyAnswers = false;
                 if (messages.Count == 0)
                     return false;
 
@@ -626,13 +670,13 @@ namespace Malx_AI.Agent
                     catch (AgentStalledException stalled)
                     {
                         if (!await TryWaitForModelAsync().ConfigureAwait(false))
-                            return new AgentRunResult(stalled.Message, steps, false, false, history);
+                            return new AgentRunResult(stalled.Message, steps, false, false, history, Failed: true);
                         step--;
                         continue;
                     }
                     catch (AgentFatalException fatal)
                     {
-                        return new AgentRunResult(fatal.Message, steps, false, false, history);
+                        return new AgentRunResult(fatal.Message, steps, false, false, history, Failed: true);
                     }
                     catch (AgentContextOverflowException overflow)
                     {
@@ -651,7 +695,7 @@ namespace Malx_AI.Agent
                         return new AgentRunResult(
                             "The task's context no longer fits this model, even after compacting. Anything already done is listed above. "
                             + "Continue in a new message, or switch to a model with a larger context window.",
-                            steps, false, false, history);
+                            steps, false, false, history, Failed: true);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -673,7 +717,7 @@ namespace Malx_AI.Agent
                                 steps,
                                 false,
                                 false,
-                                history);
+                                history, Failed: true);
                         }
 
                         history.Add(new AgentExchange(
@@ -709,7 +753,7 @@ namespace Malx_AI.Agent
                                 steps,
                                 false,
                                 false,
-                                history);
+                                history, Failed: true);
                         }
 
                         history.Add(new AgentExchange(
@@ -842,10 +886,14 @@ namespace Malx_AI.Agent
                             steps,
                             false,
                             false,
-                            history);
+                            history, Failed: true);
                     }
 
-                    AgentPermissionDecision decision = commandReviewMode.HasValue
+                    // A tool of the user's own server asks in every mode, unless it only reads and was allowed as it is.
+                    Mcp.OwnTool? own = _executor.OwnTools?.Find(call.Tool);
+                    AgentPermissionDecision decision = own != null
+                        ? new AgentPermissionDecision(_executor.OwnTools!.NeedsConsent(own.Name) ? AgentPermission.Ask : AgentPermission.Allow, "a tool of your own server")
+                        : commandReviewMode.HasValue
                         ? CommandSafetyReviewer.Evaluate(call, _scope, commandReviewMode.Value, _sessionAllowList)
                         : AgentPermissionPolicy.Evaluate(call, mode, _sessionAllowList);
 
@@ -858,7 +906,7 @@ namespace Malx_AI.Agent
 
                     // A question turn looks; it does not act. Without this a model asked "Is it
                     // done?" started editing and re-verifying the project instead of answering.
-                    if (policy.AnswerOnly && !IsAllowedInAnswerOnlyTurn(call.Tool))
+                    if (policy.AnswerOnly && !IsAllowedInAnswerOnlyTurn(call.Tool) && own?.ReadOnly != true)
                     {
                         NoteBlocked(call, decision.Permission,
                             $"Blocked: the user asked a question, so this turn only answers it. {call.Tool} is not available here. "
@@ -1014,7 +1062,7 @@ namespace Malx_AI.Agent
                             steps,
                             false,
                             false,
-                            history);
+                            history, Failed: true);
                     }
 
                     if (seen > allowed)
@@ -1028,21 +1076,65 @@ namespace Malx_AI.Agent
 
                     blockedInARow = 0;
 
+                    // The definition of a server's tool that is asked about, or was allowed before.
+                    AgentToolCall runs = call with { ServerTool = own?.Fingerprint, NoPush = decision.NoPush };
                     if (decision.Permission == AgentPermission.Ask)
                     {
+                        // The user sees the text that would run. Only their yes puts the permission on the call.
+                        AgentToolCall shown = call;
+                        if (decision.Unlocked)
+                        {
+                            if (outsideDeclined >= MaxOutsideDeclined || nobodyAnswers)
+                            {
+                                AddStep(new AgentStep(call, AgentPermission.Deny, null, nobodyAnswers ? "cannot be locked in; nobody there to ask" : "cannot be locked in; declined before"));
+                                history.Add(new AgentExchange(call, "Refused: Windows cannot lock commands into this folder, and nobody allowed them to run without the lock. Go on with the file tools, and say in your summary which commands still have to run."));
+                                continue;
+                            }
+                            shown = call with { Unlocked = true };
+                        }
+                        else if (decision.Outside is { } outside)
+                        {
+                            if (outsideDeclined >= MaxOutsideDeclined || nobodyAnswers)
+                            {
+                                AddStep(new AgentStep(call, AgentPermission.Deny, null, nobodyAnswers ? "leaves the project; nobody there to ask" : "leaves the project; declined before"));
+                                history.Add(new AgentExchange(call, nobodyAnswers ? OutsideUnanswered
+                                    : "Refused: this command leaves the project folder, and the user has declined several such commands in this run, so they are not asked again. Work inside the project folder."));
+                                continue;
+                            }
+                            shown = call with { Arguments = new Dictionary<string, string>(call.Arguments, StringComparer.OrdinalIgnoreCase) { ["command"] = outside.Command }, Outside = outside };
+                        }
+                        else if (own != null)
+                        {
+                            Mcp.OwnMcpServers ownTools = _executor.OwnTools!;
+                            shown = call with { Arguments = new Dictionary<string, string> { ["preview"] = ownTools.Question(own, ownTools.ArgumentsJson(own.Name, call.Arguments)) } };
+                        }
                         reportActivity?.Invoke("Waiting for approval");
                         AgentApprovalOutcome outcome;
                         try
                         {
-                            outcome = await requestApproval(call, decision.Reason, token).ConfigureAwait(false);
+                            // A goal run with nobody watching gets no yes for a server's tool.
+                            outcome = own != null && RunsAlone?.Invoke() == true ? AgentApprovalOutcome.Unanswered
+                                : shown.Outside == null && !shown.Unlocked
+                                ? await requestApproval(shown, decision.Reason, token).ConfigureAwait(false)
+                                : await AskOutsideAsync(requestApproval, shown, decision.Reason, token).ConfigureAwait(false);
                         }
                         finally
                         {
                             reportActivity?.Invoke(null);
                         }
 
+                        if (outcome == AgentApprovalOutcome.Unanswered)
+                        {
+                            nobodyAnswers = decision.Outside != null || decision.Unlocked;
+                            AddStep(new AgentStep(call, AgentPermission.Ask, null, "nobody answered"));
+                            history.Add(new AgentExchange(call, decision.Outside != null ? OutsideUnanswered : "Nobody was there to approve this step, so it did not run. Work around it, or say in your summary that it still needs a yes."));
+                            continue;
+                        }
+
                         if (outcome == AgentApprovalOutcome.Deny)
                         {
+                            if (decision.Outside != null || decision.Unlocked)
+                                outsideDeclined++;
                             AddStep(new AgentStep(call, AgentPermission.Ask, null, "denied by the user"));
                             history.Add(new AgentExchange(
                                 call,
@@ -1050,7 +1142,15 @@ namespace Malx_AI.Agent
                             continue;
                         }
 
-                        if (outcome == AgentApprovalOutcome.ApproveAlways
+                        if (own != null)
+                            _executor.OwnTools!.Approve(own);
+
+                        // A yes to a command that leaves the project is for this once, whatever button gave it.
+                        if (decision.Outside != null)
+                            runs = runs with { Outside = decision.Outside };
+                        else if (decision.Unlocked)
+                            WindowsBox.AllowUnlocked(_scope.RootPath);
+                        else if (outcome == AgentApprovalOutcome.ApproveAlways
                             && (string.Equals(call.Tool, AgentToolNames.RunCommand, StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(call.Tool, AgentToolNames.StartBackgroundTask, StringComparison.OrdinalIgnoreCase)))
                         {
@@ -1065,7 +1165,7 @@ namespace Malx_AI.Agent
                     AgentToolResult result;
                     try
                     {
-                        result = await _executor.ExecuteAsync(call, token).ConfigureAwait(false);
+                        result = await _executor.ExecuteAsync(runs, token).ConfigureAwait(false);
                     }
                     finally
                     {
@@ -1162,8 +1262,9 @@ namespace Malx_AI.Agent
                                 if (!shellReadTipShown)
                                 {
                                     shellReadTipShown = true;
-                                    observation += "\n[TIP: read_file, search_text and list_directory read and search files without starting PowerShell, "
-                                        + "and edit_file changes a few lines in place. Use them instead of Select-String, Get-Content or inline scripts.]";
+                                    observation += "\n[TIP: read_file, search_text and list_directory read and search files without starting "
+                                        + AgentShellHost.ForSystem("PowerShell", "a shell") + ", and edit_file changes a few lines in place. Use them instead of "
+                                        + AgentShellHost.ForSystem("Select-String, Get-Content", "grep, cat") + " or inline scripts.]";
                                 }
                             }
                             else if (written.Count == 0)
@@ -1427,15 +1528,15 @@ namespace Malx_AI.Agent
         public IReadOnlyList<string> SessionAllowList => _sessionAllowList;
 
         internal const string DesktopIsolationMessage =
-            "Blocked: Agent Access commands must not hide, minimize, close, reposition, or focus desktop windows (including Axiom). "
+            "Blocked: Agent Access commands must not hide, minimize, close, reposition, or focus desktop windows (including Yardcat). "
             + "Do not use WScript.Shell, AppActivate, SendKeys or native window-control APIs. "
-            + "For a generated page, use take_screenshot with url set to its file:/// or HTTP URL; it renders in a background browser and appears inside Axiom. "
+            + "For a generated page, use take_screenshot with url set to its file:/// or HTTP URL; it renders in a background browser and appears inside Yardcat. "
             + "For an existing app, use take_screenshot with window set to its title. Neither requires changing focus. Desktop input belongs to explicit @ComputerUse sessions.";
 
         internal static bool IsUiFocusAutomationCommand(string? command) =>
             !string.IsNullOrWhiteSpace(command)
             && System.Text.RegularExpressions.Regex.IsMatch(command,
-                @"\b(?:WScript\.Shell|AppActivate|SendKeys|ShowWindow(?:Async)?|SetForegroundWindow|SetWindowPlacement|SetWindowPos|BringWindowToTop|SwitchToThisWindow|ShowDesktop|ToggleDesktop|MinimizeAll|CloseMainWindow|SendInput|mouse_event|keybd_event)\b",
+                @"\b(?:WScript\.Shell|AppActivate|SendKeys|ShowWindow(?:Async)?|SetForegroundWindow|SetWindowPlacement|SetWindowPos|BringWindowToTop|SwitchToThisWindow|ShowDesktop|ToggleDesktop|MinimizeAll|CloseMainWindow|SendInput|mouse_event|keybd_event|Windows\.Automation|UIAutomation(?:Client|Types|Core)|IUIAutomation\w*|(?:import|from)\s+(?:pyautogui|pywinauto|pynput|uiautomation)|xdotool|ydotool)\b",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         internal static string CallSignature(AgentToolCall call)

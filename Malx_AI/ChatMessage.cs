@@ -162,7 +162,9 @@ namespace Malx_AI
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasCanvasArtifact));
                 OnPropertyChanged(nameof(RichRenderContent));
+                OnPropertyChanged(nameof(RichProseContent));
                 OnPropertyChanged(nameof(SupportsRichRendering));
+                OnPropertyChanged(nameof(SupportsRichProse));
             }
         }
 
@@ -296,6 +298,7 @@ namespace Malx_AI
             : IsThinkingInProgress || !HasDisplayContent ? "Thinking" : "Generating";
 
         private string _liveStatus = string.Empty;
+        private string _prose = string.Empty;
 
         /// <summary>
         /// The model's own "doing now" sentence while it works through tools (AgentNarration);
@@ -382,6 +385,13 @@ namespace Malx_AI
         public bool HasDisplayContent => !string.IsNullOrWhiteSpace(_displayFormattedContent);
 
         public string RichRenderContent => NormalizeMathCodeFences(ApplyPersonaPresentation(PresentationContent));
+
+        /// <summary>The reply for the Windows chat, which shows code blocks in a card of their own: what is left without them.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string RichProseContent => HasCodeBlocks ? ApplyPersonaPresentation(_prose) : RichRenderContent;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool SupportsRichProse => MessageHtmlRenderer.NeedsHtmlRendering(RichProseContent);
 
         public string RichThinkingContent => NormalizeMathCodeFences(_thinkingContent);
 
@@ -501,8 +511,12 @@ namespace Malx_AI
                 OnPropertyChanged(nameof(Content));
                 OnPropertyChanged(nameof(FormattedContent));
                 OnPropertyChanged(nameof(RichRenderContent));
+                OnPropertyChanged(nameof(RichProseContent));
                 if (notifyRichRendering)
+                {
                     OnPropertyChanged(nameof(SupportsRichRendering));
+                    OnPropertyChanged(nameof(SupportsRichProse));
+                }
             }
         }
 
@@ -525,6 +539,7 @@ namespace Malx_AI
             OnPropertyChanged(nameof(CanvasReplyText));
             OnPropertyChanged(nameof(HasCanvasArtifact));
             OnPropertyChanged(nameof(SupportsRichRendering));
+            OnPropertyChanged(nameof(SupportsRichProse));
         }
 
         private void SetStreamingDisplayTarget(string target)
@@ -624,6 +639,7 @@ namespace Malx_AI
                     : Environment.NewLine;
             })).Trim();
             prose = ExcessiveBlankLinesRegex.Replace(prose, Environment.NewLine + Environment.NewLine).Trim();
+            _prose = prose;
             DisplayFormattedContent = MarkdownParser.ToDisplayText(ApplyPersonaPresentation(prose));
         }
 
@@ -754,6 +770,9 @@ namespace Malx_AI
         public List<ChatDocumentAttachment> AttachedDocuments { get; set; } = new();
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
+
+        /// <summary>The branch these messages belong to. Null in a chat without branches, or from an older version.</summary>
+        public Guid? BranchId { get; set; }
 
         public event PropertyChangedEventHandler PropertyChanged;
 

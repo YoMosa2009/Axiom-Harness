@@ -218,7 +218,7 @@ namespace Malx_AI.Agent
             }
 
             var builder = new StringBuilder();
-            builder.AppendLine("[EARLIER TURNS OF THIS TASK - recorded by Axiom from what actually ran, oldest first]");
+            builder.AppendLine("[EARLIER TURNS OF THIS TASK - recorded by Yardcat from what actually ran, oldest first]");
             builder.AppendLine("Steps marked FAILED or BLOCKED did not happen. Reuse the commands, paths and connection details that are marked ok instead of guessing them again. recall_context returns any full result.");
             if (omitted > 0)
                 builder.AppendLine($"({omitted} older entries left out for space)");

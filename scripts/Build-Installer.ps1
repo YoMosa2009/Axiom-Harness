@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds Axiom-Setup-v<version>-win-x64.exe from a clean release package folder.
+  Builds Yardcat-Setup-v<version>-win-x64.exe from a clean release package folder.
 
 .DESCRIPTION
   Called by Publish-GitHubRelease.ps1 after the clean package is built, so the installer and the
@@ -40,8 +40,11 @@ $script = Join-Path $repoRoot "installer\Axiom.iss"
 $SourceDir = [System.IO.Path]::GetFullPath($SourceDir)
 $OutputDir = [System.IO.Path]::GetFullPath($OutputDir)
 
-if (-not (Test-Path -LiteralPath (Join-Path $SourceDir "Axiom Harness.exe"))) {
-    throw "The package folder has no Axiom Harness.exe: $SourceDir"
+# The app, and the two names that older copies update and restart through.
+foreach ($name in @("Yardcat.exe", "Axiom Harness.exe", "Malx_AI.exe")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $name))) {
+        throw "The package folder has no ${name}: $SourceDir"
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -50,7 +53,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed with exit code $LASTEXITCODE."
 }
 
-$installer = Join-Path $OutputDir "Axiom-Setup-v$Version-win-x64.exe"
+$installer = Join-Path $OutputDir "Yardcat-Setup-v$Version-win-x64.exe"
 if (-not (Test-Path -LiteralPath $installer)) {
     throw "Inno Setup finished but the installer is missing: $installer"
 }

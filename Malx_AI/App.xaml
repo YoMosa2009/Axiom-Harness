@@ -9,33 +9,33 @@
              installed, else the bundled Geist); Segoe UI is only the design-time default. -->
         <FontFamily x:Key="AppUiFont">Segoe UI</FontFamily>
 
-        <Color x:Key="DarkBackground">#171615</Color>
-        <Color x:Key="DarkText">#EDE8E3</Color>
-        <Color x:Key="DarkSecondary">#B0A89F</Color>
-        <Color x:Key="DarkSidebar">#211F1D</Color>
-        <Color x:Key="PrimaryAccent">#B8924A</Color>
+        <Color x:Key="DarkBackground">#161716</Color>
+        <Color x:Key="DarkText">#ECEDEA</Color>
+        <Color x:Key="DarkSecondary">#A3A6A0</Color>
+        <Color x:Key="DarkSidebar">#1C1D1C</Color>
+        <Color x:Key="PrimaryAccent">#6CC24A</Color>
 
-        <SolidColorBrush x:Key="NotebookBackgroundBrush" Color="#171615"/>
-        <SolidColorBrush x:Key="NotebookSurfaceBrush" Color="#211F1D"/>
-        <SolidColorBrush x:Key="NotebookTextBrush" Color="#EDE8E3"/>
-        <SolidColorBrush x:Key="DarkSecondaryBrush" Color="#B0A89F"/>
-        <SolidColorBrush x:Key="NotebookBorderBrush" Color="#302D2A"/>
-        <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#B8924A"/>
-        <SolidColorBrush x:Key="DarkSidebarBrush" Color="#211F1D"/>
-        <SolidColorBrush x:Key="AiMessageBrush" Color="#211F1D"/>
+        <SolidColorBrush x:Key="NotebookBackgroundBrush" Color="#161716"/>
+        <SolidColorBrush x:Key="NotebookSurfaceBrush" Color="#1C1D1C"/>
+        <SolidColorBrush x:Key="NotebookTextBrush" Color="#ECEDEA"/>
+        <SolidColorBrush x:Key="DarkSecondaryBrush" Color="#A3A6A0"/>
+        <SolidColorBrush x:Key="NotebookBorderBrush" Color="#323432"/>
+        <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#6CC24A"/>
+        <SolidColorBrush x:Key="DarkSidebarBrush" Color="#1C1D1C"/>
+        <SolidColorBrush x:Key="AiMessageBrush" Color="#1C1D1C"/>
 
         <!-- The rest of the palette, named by role. AppTheme repaints every brush above and below
              in place when the theme changes, so none of them may be frozen. -->
-        <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#24211F"/>
-        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2A2826"/>
-        <SolidColorBrush x:Key="SurfaceSunkenBrush" Color="#1C1A18"/>
-        <SolidColorBrush x:Key="BorderStrongBrush" Color="#4B4239"/>
-        <SolidColorBrush x:Key="MutedTextBrush" Color="#8A8279"/>
-        <SolidColorBrush x:Key="DisabledTextBrush" Color="#70685F"/>
-        <SolidColorBrush x:Key="AccentBrightBrush" Color="#F5D591"/>
-        <SolidColorBrush x:Key="AccentMutedBrush" Color="#D8B56B"/>
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#3A3226"/>
-        <SolidColorBrush x:Key="OnAccentBrush" Color="#171615"/>
+        <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#242524"/>
+        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#2B2C2B"/>
+        <SolidColorBrush x:Key="SurfaceSunkenBrush" Color="#191A19"/>
+        <SolidColorBrush x:Key="BorderStrongBrush" Color="#4B4E4B"/>
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#8B8E88"/>
+        <SolidColorBrush x:Key="DisabledTextBrush" Color="#6B6E68"/>
+        <SolidColorBrush x:Key="AccentBrightBrush" Color="#CFE3C4"/>
+        <SolidColorBrush x:Key="AccentMutedBrush" Color="#9CC78A"/>
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#283026"/>
+        <SolidColorBrush x:Key="OnAccentBrush" Color="#14170F"/>
         <SolidColorBrush x:Key="SuccessBrush" Color="#5FAF7D"/>
         <SolidColorBrush x:Key="WarningBrush" Color="#E0A030"/>
         <SolidColorBrush x:Key="DangerBrush" Color="#C96A5B"/>
@@ -115,7 +115,7 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ToggleBorder" Property="BorderBrush" Value="#4A443D"/>
+                                                <Setter TargetName="ToggleBorder" Property="BorderBrush" Value="#4A4D4A"/>
                                                 <Setter TargetName="DropDownArrow" Property="Fill" Value="{DynamicResource NotebookTextBrush}"/>
                                             </Trigger>
                                             <Trigger Property="IsPressed" Value="True">
@@ -165,7 +165,7 @@
                                 <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="#665F58"/>
+                                <Setter Property="Foreground" Value="#63665F"/>
                                 <Setter Property="Background" Value="{DynamicResource NotebookBackgroundBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -197,11 +197,11 @@
                                 <Setter Property="Foreground" Value="{DynamicResource NotebookTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="#3A3328"/>
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#2A3228"/>
                                 <Setter Property="Foreground" Value="{DynamicResource AccentBrightBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="#665F58"/>
+                                <Setter Property="Foreground" Value="#63665F"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -211,7 +211,7 @@
 
         <!-- Soft Shadow -->
         <DropShadowEffect x:Key="SoftShadow" ShadowDepth="0" BlurRadius="14" Opacity="0.18" Direction="90" Color="#000000"/>
-        <DropShadowEffect x:Key="HoverOrangeGlow" ShadowDepth="0" BlurRadius="12" Opacity="0.22" Direction="0" Color="#2A2826"/>
+        <DropShadowEffect x:Key="HoverOrangeGlow" ShadowDepth="0" BlurRadius="12" Opacity="0.22" Direction="0" Color="#2B2C2B"/>
 
         <!-- Shared interaction language: quiet surfaces, stable geometry, visible keyboard focus. -->
         <Style x:Key="AxiomFocusVisual" TargetType="Control">

@@ -1,4 +1,6 @@
-﻿using System;
+﻿using static Malx_AI.LocalChatPrompting;
+using static Malx_AI.ChatDocumentContext;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -27,6 +29,10 @@ using LLama.Common;
 using LLama.Sampling;
 using LLama.Transformers;
 using Malx_AI.Mcp;
+using static Malx_AI.ChatReplyText;
+using static Malx_AI.CloudChatPrompts;
+using static Malx_AI.ChatToolSet;
+using static Malx_AI.PythonSandboxCode;
 
 namespace Malx_AI
 {
@@ -75,8 +81,6 @@ namespace Malx_AI
         private bool _isSidebarCollapsed = false;
         private bool _isWorkplaceSidebarCollapsed = false;
         private bool _isWorkplaceTabActive = false;
-        private bool _useGemma4LocalCliMode = false;
-        private string _gemma4ModelPath = "";
         private readonly PersonaMemoryService _personaMemoryService = PersonaMemoryService.Shared;
         private readonly WebSearchService _webSearchService = new();
         private PersonaMemoryViewModel _personaMemoryViewModel;
@@ -87,8 +91,11 @@ namespace Malx_AI
         private readonly List<ChatDocumentAttachment> _chatDocuments = new();
         private readonly DocumentRetriever _documentRetriever = new();
         private readonly ObservableCollection<PinnedMessageEntry> _pinnedMessages = new();
-        private readonly List<ChatBranch> _branches = new();
-        private Guid _activeBranchId = Guid.Empty;
+        private readonly ChatBranchBook _branchBook = new(AppDataPaths.ChatHistory);
+        // Branches of the old single list whose chat is not known: saved back as they are, never shown.
+        private List<ChatBranch> _unassignedBranches = new();
+        // Counts chat openings, so that a slow load does not land in a chat opened after it.
+        private int _chatOpenTicket;
         private readonly List<PromptTemplateEntry> _promptTemplates = new();
         private readonly List<SystemPromptPresetEntry> _systemPromptPresets = new();
         private string _nextMessageModelOverride = "";
@@ -146,7 +153,7 @@ namespace Malx_AI
                 if (alpha == 0)
                     continue;
 
-                // Match NotebookTextBrush (#EDE8E3) while preserving the source alpha matte.
+                // Match NotebookTextBrush (#ECEDEA) while preserving the source alpha matte.
                 pixels[index] = 0xE3;
                 pixels[index + 1] = 0xE8;
                 pixels[index + 2] = 0xED;
@@ -277,33 +284,12 @@ namespace Malx_AI
         private bool _isTestingOpenRouterKey;
         private bool _isTestingCustomEndpoint;
         private const int CloudHistoryTokenBudget = 6000;
-        private const int CloudToolResultCharacterLimit = 6000;
-        // Room for a whole task in one reply. At 8, tool chains ended part way and the user had to
-        // ask the chat to continue; repeating calls are stopped separately.
-        private const int CloudToolLoopIterationLimit = 40;
-        // Replies cut off by the output limit are resumed this many times.
-        private const int CloudCutOffContinuations = 4;
         private const int CloudContextNoticeThresholdPercent = 80;
         private const int CloudContextCriticalThresholdPercent = 92;
         private const string OpenRouterModelSettingKey = "openrouter_model_id";
         private const int SandboxEligibilityThreshold = 4;
-        private const int ContextSelectionThresholdTokens = 1500;
         private const string AttachedDocumentHeaderLine = "ATTACHED DOCUMENT — YOU MUST READ AND USE THIS";
         private const string AttachedDocumentEndLine = "END OF DOCUMENT";
-        private const string AttachedDocumentRequiredReferenceInstruction = "The user has attached one or more files. The relevant attached-file text is included below between the [[DOCUMENT CONTEXT]] markers — it is ALREADY provided to you here. Never ask the user to attach, upload, paste, or share the file: you can read it right now. Base your answer on this content.";
-        private static readonly string[] ExplicitWebSearchMarkers =
-        [
-            "[web]", "search the web", "search online", "search for ", "look up", "lookup",
-            "find online", "check online", "web search", "browse the web", "look it up",
-            "google it", "bing it", "internet search"
-        ];
-
-        private static readonly string[] SandboxUnitWords =
-        [
-            "kilometers", "km", "meters", "miles", "kilograms", "kg", "pounds", "grams", "liters", "gallons",
-            "seconds", "minutes", "hours", "degrees", "percent", "dollars", "euros", "watts", "volts", "amps",
-            "newtons", "joules"
-        ];
 
         private static readonly string[] SandboxQuantityPhrases =
         [
@@ -319,82 +305,16 @@ namespace Malx_AI
         ];
 
         private static readonly Regex SandboxExpressionRegex = new(@"\d+(?:\.\d+)?\s*[\+\-\*/\^]\s*\d+(?:\.\d+)?", RegexOptions.Compiled);
-        private static readonly Regex SandboxPythonCodeBlockRegex = new(@"```(?:python)?\s*(?<code>[\s\S]*?)```", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex SandboxNumberWithUnitRegex = new(@"(?<label>[A-Za-z][A-Za-z0-9_-]*)?\s*(?<number>-?\d+(?:\.\d+)?)\s*(?<unit>kilometers|km|meters|miles|kilograms|kg|pounds|grams|liters|gallons|seconds|minutes|hours|degrees|percent|dollars|euros|watts|volts|amps|newtons|joules)?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex PythonResultLineRegex = new(@"^(?<label>[^:=]+?)\s*[:=]\s*(?<value>-?\d+(?:\.\d+)?(?:[eE][\+\-]?\d+)?(?:\s*[%A-Za-z/]+)?)$", RegexOptions.Compiled);
-        private static readonly Regex PythonNameErrorRegex = new(@"NameError:\s*name\s+'(?<name>[A-Za-z_][A-Za-z0-9_]*)'\s+is\s+not\s+defined", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly string[] DynamicInputIntentPhrases =
         [
             "user inputs", "user enters", "ask the user", "prompt the user", "takes input"
         ];
 
-        private static readonly string[] CodingIntentPhrases =
-        [
-            "write", "code", "script", "function", "program", "generate", "build", "create", "implement",
-            "python", "javascript", "c#", "java", "html", "css", "sql", "debug", "fix this", "error", "bug"
-        ];
-
-        private static readonly string[] PythonIntentPhrases =
-        [
-            "python", "python 3", "main.py", "online python compiler", "python compiler", "python interpreter"
-        ];
-
-        private static readonly string[] ComplexityReasoningPhrases =
-        [
-            "debug", "fix this", "why does", "trace", "step by step", "explain how", "walk me through"
-        ];
-
-        private static readonly string[] ComplexityAnalysisWords =
-        [
-            "design", "architect", "compare", "evaluate", "analyze", "plan"
-        ];
-
-        private static readonly string[] ComplexityConditionalWords =
-        [
-            "if", "when", "unless", "assuming", "given that"
-        ];
-
-        private static readonly string[] ConversationalFollowUpPhrases =
-        [
-            "continue", "go on", "expand", "elaborate", "more on that", "what about that", "how about that",
-            "based on that", "from that", "compare that", "same topic", "same subject", "tell me more"
-        ];
-
-        private static readonly HashSet<string> CappedInjectionLabels = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "WEB SEARCH DATA",
-            "PROJECT KNOWLEDGE BASE",
-            "PRIOR KNOWLEDGE",
-            "CALCULATOR TOOL RESULTS"
-        };
-
-        private static readonly HashSet<string> StalePrunableInjectionLabels = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "WEB SEARCH DATA",
-            "PRIOR KNOWLEDGE",
-            "CALCULATOR TOOL RESULTS",
-            "PYTHON RESULT"
-        };
-
-        private static readonly Regex LabeledInjectionBlockRegex = new(@"\[\[(?<label>[A-Z0-9 _-]+)\]\]\s*(?<body>[\s\S]*?)\s*\[\[END \k<label>\]\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex QwenThinkBlockStripRegex = new(@"<think>[\s\S]*?</think>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex LeadingBlankLinesRegex = new(@"^(?:[^\S\r\n]*\r?\n)+", RegexOptions.Compiled);
-        private static readonly Regex CloudHistoryBracketedMetadataBlockRegex = new(@"\[\[(?<label>WEB SEARCH RESULTS|PYTHON RESULT|CALCULATOR RESULTS|VERIFIED CONSTANTS|PRIOR COMPUTATION RESULTS|PYTHON EXECUTION RESULTS)\]\][\s\S]*?\[\[END \k<label>\]\]\s*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex CloudHistoryPlainMetadataBlockRegex = new(@"(?ims)^[ \t]*(?:WEB SEARCH RESULTS|PYTHON RESULT|CALCULATOR RESULTS|VERIFIED CONSTANTS|PRIOR COMPUTATION RESULTS|PYTHON EXECUTION RESULTS)(?::|\s*$)\s*(?:\r?\n)?[\s\S]*?(?=^[ \t]*(?:WEB SEARCH RESULTS|PYTHON RESULT|CALCULATOR RESULTS|VERIFIED CONSTANTS|PRIOR COMPUTATION RESULTS|PYTHON EXECUTION RESULTS)(?::|\s*$)|^\s*$|\z)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
         private static readonly Regex DigitLetterMultiplicationRegex = new(@"(?<digit>\d)(?<letter>[A-Za-z])", RegexOptions.Compiled);
         private static readonly Regex CaretExponentRegex = new(@"(?<left>[A-Za-z0-9_\)\.]+)\s*\^\s*(?<right>[A-Za-z0-9_\(\.]+)", RegexOptions.Compiled);
         private static readonly Regex SqrtRegex = new(@"\bsqrt\s*(?=\(|[A-Za-z0-9])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex PiRegex = new(@"\bpi\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        private static readonly Regex NumericOnlyLineRegex = new(@"^(?<value>-?\d+(?:\.\d+)?(?:[eE][\+\-]?\d+)?)$", RegexOptions.Compiled);
-        private static readonly Regex NumericWithOptionalLabelRegex = new(@"^(?:(?<label>[^:=]+?)\s*[:=]\s*)?(?<value>-?\d+(?:\.\d+)?(?:[eE][\+\-]?\d+)?)(?<suffix>\s*[%A-Za-z/]+)?$", RegexOptions.Compiled);
-        // Plain text on purpose: a message bubble only switches to HTML rendering when its text
-        // looks like markdown, so an HTML placeholder was displayed literally, tags included.
-        private const string EmptyStrippedResponseNotice = "The model did not produce a response for this input.";
-
-        // Shown when the model streamed reasoning but no answer -- usually the whole token budget
-        // went to thinking. Naming that is far more actionable than "no response".
-        private const string ReasoningOnlyResponseNotice = "The model spent this turn on reasoning and returned no answer. Open \u201CView reasoning\u201D to see it, or turn Thinking off (or raise the response limit) and try again.";
-        private const string LocalMathLatexInstruction = "When writing mathematical expressions, use LaTeX notation. Use single dollar signs for inline math and double dollar signs for standalone equations on their own line.";
 
         // One steady heading: a rotating set of chatbot pleasantries ("I'm here to help") read as a
         // generic chat wrapper.
@@ -403,7 +323,6 @@ namespace Malx_AI
             "What are we working on?"
         ];
 
-        private const string NormalChatAttachmentDialogFilter = "Supported files (documents;spreadsheets;presentations;e-books;notebooks;code;images)|*.pdf;*.txt;*.md;*.markdown;*.json;*.jsonc;*.xml;*.yaml;*.yml;*.toml;*.csv;*.tsv;*.xlsx;*.docx;*.pptx;*.odt;*.ods;*.odp;*.epub;*.ipynb;*.rtf;*.log;*.ini;*.config;*.cs;*.js;*.ts;*.jsx;*.tsx;*.html;*.htm;*.css;*.sql;*.py;*.java;*.cpp;*.c;*.h;*.go;*.rs;*.rb;*.php;*.ps1;*.bat;*.sh;*.tex;*.srt;*.vtt;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|Documents (*.pdf;*.docx;*.pptx;*.odt;*.odp;*.epub;*.rtf;*.txt;*.md)|*.pdf;*.docx;*.pptx;*.odt;*.odp;*.epub;*.rtf;*.txt;*.md;*.markdown|Spreadsheets and data (*.xlsx;*.ods;*.csv;*.tsv;*.json;*.ipynb)|*.xlsx;*.ods;*.csv;*.tsv;*.json;*.ipynb|Images (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp|All files (*.*)|*.*";
 
         private readonly ObservableCollection<ChatMessage> _chatMessages = new();
         private ChatMessage _currentStreamingMessage;
@@ -414,7 +333,6 @@ namespace Malx_AI
         private bool _normalThinkingModeEnabled;
         private bool _normalWebSearchEnabled = false;
         private bool _chatScrollPending;
-        private CouncilPetWindow? _councilPetWindow;
         private bool _isLoadingCouncilNotificationSetting;
 
         // Speed of the reply in progress or the last one, shown under the context meter.
@@ -463,8 +381,6 @@ namespace Malx_AI
                 // Let a LOCAL council run free the Normal-Chat model before it loads its own role
                 // models — on a single GPU both cannot be resident at once (see the method).
                 WorkplaceViewControl.ReleaseHostChatModelAsync = ReleaseChatModelForCouncilAsync;
-                WorkplaceViewControl.CouncilPetToggleRequested += WorkplaceCouncilPetToggleRequested;
-                WorkplaceViewControl.CouncilPetStatusChanged += WorkplaceCouncilPetStatusChanged;
                 WorkplaceViewControl.CouncilRunFinished += WorkplaceCouncilRunFinished;
                 _openRouterChatService.TokenUsageRecorded += OpenRouterChatService_TokenUsageRecorded;
                 InitializeOpenRouterUsageRefresh();
@@ -478,6 +394,8 @@ namespace Malx_AI
                 try
                 {
                     _database = new DatabaseService();
+                    // Before the Workplace restores its context sliders, which these choices widen.
+                    LoadModelMemoryChoices();
                 }
 
                 catch (Exception ex)
@@ -513,7 +431,7 @@ namespace Malx_AI
                 try
                 {
                     ChatDisplay.ItemsSource = _chatMessages;
-                    Debug.WriteLine("Axiom initialized. Ready to import model.");
+                    Debug.WriteLine("Yardcat initialized. Ready to import model.");
                     Debug.WriteLine($"Backend: {NativeBackendInit.DiagnosticMessage}");
 
                     // A native llama.cpp abort kills the process with no managed exception —
@@ -555,8 +473,10 @@ namespace Malx_AI
                 LoadStoredCustomEndpointSettings();
                 RestoreAxiomAccount();
                 InitializeMcpConnectors();
+                InitializeOwnServers();
                 try
                 {
+                    WorkplaceViewControl?.SetOwnServers(_ownServers);
                     WorkplaceViewControl?.SetMcpConnectorService(_mcpConnectorService);
                 }
                 catch (Exception ex)
@@ -565,6 +485,8 @@ namespace Malx_AI
                 }
                 LoadCouncilNotificationSetting();
                 LoadBackgroundExecutionSettings();
+                SetUpCat();
+                SetUpRemoteControl();
                 if (_keepInSystemTray)
                     InitializeSystemTray();
                 RefreshCloudModeToggleUi();
@@ -575,9 +497,8 @@ namespace Malx_AI
                 _ = _personaMemoryViewModel.InitializeAsync();
 
                 PurgeKvStateFromPreviousRun();
-                _ = InitializePersistedNormalChatsAsync();
                 LoadChatAdvancedState();
-                InitializeBranchingIfEmpty();
+                _ = InitializePersistedNormalChatsAsync();
                 InitializePromptAndPresetDefaults();
                 PopulateNextMessageModelSelector();
                 UpdateTokenUsageIndicator();
@@ -589,7 +510,7 @@ namespace Malx_AI
                 string? installedUpdateVersion = UpdateApplyService.ConsumeSuccessMarker();
                 if (!string.IsNullOrWhiteSpace(installedUpdateVersion))
                 {
-                    ShowTransientStatus($"Axiom {installedUpdateVersion} was installed successfully.");
+                    ShowTransientStatus($"Yardcat {installedUpdateVersion} was installed successfully.");
                     _ = Task.Run(async () =>
                     {
                         // The staged helper starts this installed copy immediately before it exits.
@@ -603,7 +524,7 @@ namespace Malx_AI
                 {
                     _ = Task.Run(UpdateApplyService.CleanupOldStagingDirectories);
                 }
-                _ = CheckForAppUpdateOnStartupAsync();
+                _ = RunUpdateChecksAsync();
                 _toolActivityTimer.Interval = TimeSpan.FromMilliseconds(500);
                 _toolActivityTimer.Tick += ToolActivityTimer_Tick;
                 _chatMessages.CollectionChanged += ChatMessages_CollectionChanged;
@@ -738,23 +659,7 @@ namespace Malx_AI
 
 
 
-        private bool ShouldUseDocumentContext(string query) => ShouldUseDocumentContext(query, _chatDocuments);
-
-        private string BuildAttachmentKindSummary()
-        {
-            if (_chatDocuments.Count == 0)
-                return string.Empty;
-
-            int textCount = _chatDocuments.Count(doc => !doc.IsImage);
-            int imageCount = _chatDocuments.Count(doc => doc.IsImage);
-            var parts = new List<string>();
-            if (textCount > 0)
-                parts.Add(textCount == 1 ? "1 text/file document" : $"{textCount} text/file documents");
-            if (imageCount > 0)
-                parts.Add(imageCount == 1 ? "1 image" : $"{imageCount} images");
-
-            return string.Join(" and ", parts);
-        }
+        private bool ShouldUseDocumentContext(string query) => ChatDocumentContext.ShouldUseDocumentContext(query, _chatDocuments);
 
         private void UpsertChatAttachment(ChatDocumentAttachment attachment)
         {
@@ -766,28 +671,13 @@ namespace Malx_AI
         }
 
         private bool ShouldInjectPersistentDocumentContext(string currentUserMessage)
-            => ShouldInjectPersistentDocumentContext(currentUserMessage, _chatDocuments, _chatMessages);
+            => ChatDocumentContext.ShouldInjectPersistentDocumentContext(currentUserMessage, _chatDocuments, _chatMessages);
 
         private string BuildDocumentRetrievalQuery(string currentUserMessage)
-            => BuildDocumentRetrievalQuery(currentUserMessage, _chatMessages, _chatDocuments);
+            => ChatDocumentContext.BuildDocumentRetrievalQuery(currentUserMessage, _chatMessages, _chatDocuments);
 
         private bool MentionsAttachedDocumentName(string text)
-            => MentionsAttachedDocumentName(text, _chatDocuments);
-
-        private static bool ContainsDocumentFollowUpCue(string text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return false;
-
-            string lower = text.ToLowerInvariant();
-            string[] followUpCues =
-            [
-                "that document", "that file", "those documents", "those files", "the attachment", "attached file",
-                "attached document", "continue", "go on", "expand", "elaborate", "more on that", "what about that"
-            ];
-
-            return followUpCues.Any(lower.Contains);
-        }
+            => ChatDocumentContext.MentionsAttachedDocumentName(text, _chatDocuments);
 
         private void RebuildChatDocumentIndex()
         {
@@ -795,117 +685,17 @@ namespace Malx_AI
             AddChatDocumentChunksToRetriever(_documentRetriever, _chatDocuments);
         }
 
-        private static int AddChatDocumentChunksToRetriever(DocumentRetriever retriever, IEnumerable<ChatDocumentAttachment>? documents)
-        {
-            if (retriever == null || documents == null)
-                return 0;
-
-            int chunkCount = 0;
-            foreach (var doc in documents)
-            {
-                // Images only carry a placeholder summary — indexing it pollutes retrieval.
-                if (doc == null || !doc.HasTextContent || doc.IsImage)
-                    continue;
-
-                List<DocumentChunk> chunks = DocumentChunker.ChunkDocument(doc.Name, doc.Content);
-                if (chunks.Count > 0)
-                {
-                    retriever.AddChunks(chunks);
-                    chunkCount += chunks.Count;
-                }
-            }
-
-            return chunkCount;
-        }
-
-        private static DocumentRetriever BuildChatDocumentRetriever(IEnumerable<ChatDocumentAttachment> documents)
-        {
-            var retriever = new DocumentRetriever();
-            AddChatDocumentChunksToRetriever(retriever, documents);
-            return retriever;
-        }
-
         private string BuildAttachedDocumentMemoryBlock(string? currentUserMessage = null)
         {
-            if (_chatDocuments.Count == 0)
-                return string.Empty;
-
-            // Compact per-document manifest. Always injected while documents are attached, so the
-            // model can identify every file (name, type, size) even when the full content does not
-            // fit the current turn's document budget. Entries are numbered in attach order because
-            // the user refers to them by position ("the 3rd attached image").
-            IReadOnlyList<AttachmentReferenceEntry> index = BuildChatAttachmentIndex();
-            var builder = new StringBuilder();
-            builder.Append("[ATTACHED DOCUMENT MEMORY] The following files are attached to this chat and remain persistent conversation context for follow-up questions:");
-            for (int i = 0; i < _chatDocuments.Count && i < Math.Min(12, index.Count); i++)
-            {
-                ChatDocumentAttachment doc = _chatDocuments[i];
-                AttachmentReferenceEntry entry = index[i];
-                builder.Append("\n- ").Append(entry.Number).Append(". ").Append(doc.Name)
-                    .Append(" (").Append(entry.KindLabel)
-                    .Append(", ").Append(entry.PositionLabel)
-                    .Append(", ").Append(FormatAttachmentSize(doc.FileSizeBytes));
-                if (!doc.IsImage && doc.HasTextContent)
-                    builder.Append($", ~{Math.Max(1, doc.Content.Length / 6):N0} words");
-                builder.Append(')');
-            }
-
-            if (_chatDocuments.Count > 12)
-                builder.Append($"\n- ... plus {_chatDocuments.Count - 12} more attached files");
-
-            builder.Append("\nIf document excerpts are provided for the current turn, use them directly instead of saying the files are unavailable.");
-
             bool hasImages = _chatDocuments.Any(doc => doc.IsImage && !string.IsNullOrWhiteSpace(doc.Base64Data));
             bool hasLocalVisionImages = !_cloudModeActive && _mtmdWeights != null && hasImages;
             bool hasCloudVisionImages = HasVisionAttachmentForCloudTurn()
                 && _openRouterChatService.SupportsImageInput(_selectedOpenRouterModelId);
-
-            if (hasCloudVisionImages || hasLocalVisionImages)
-                builder.Append(" Image attachments are provided to you directly in this chat — analyze them when relevant.");
-            else if (hasImages)
-                builder.Append(" Image attachments cannot be analyzed by the current model (no vision support); only their file names are known to you. Say so if asked about image content.");
-
-            builder.Append("\nThe numbering above is authoritative: \"the first attached image\" is the first image in that list, \"attachment 2\" is number 2, and so on. Never renumber or reorder them.");
-
-            // Positional references are resolved here rather than left to the model, so a tiny
-            // local model maps "the 3rd attached image" to the same file a large cloud model does.
-            string resolution = AttachmentReferenceResolver.BuildResolutionBlock(currentUserMessage, index);
-            if (!string.IsNullOrEmpty(resolution))
-                builder.Append("\n\n").Append(resolution);
-
-            return builder.ToString();
-        }
-
-        private static string GetAttachmentKindLabel(ChatDocumentAttachment doc)
-        {
-            if (doc.IsImage)
-                return "image";
-
-            string extension = Path.GetExtension(doc.Name ?? string.Empty).ToLowerInvariant();
-            return extension switch
-            {
-                ".pdf" => "PDF document",
-                ".docx" or ".odt" or ".rtf" => "word-processing document",
-                ".xlsx" or ".ods" or ".csv" or ".tsv" => "spreadsheet",
-                ".pptx" or ".odp" => "presentation",
-                ".epub" => "e-book",
-                ".ipynb" => "Jupyter notebook",
-                ".md" or ".markdown" or ".txt" => "text document",
-                _ => "text/code file"
-            };
-        }
-
-        private static string FormatAttachmentSize(long bytes)
-        {
-            if (bytes >= 1024 * 1024)
-                return $"{bytes / (1024.0 * 1024.0):F1} MB";
-            if (bytes >= 1024)
-                return $"{bytes / 1024.0:F0} KB";
-            return $"{Math.Max(0, bytes)} B";
+            return ChatDocumentContext.BuildAttachedDocumentMemoryBlock(_chatDocuments, currentUserMessage, hasLocalVisionImages || hasCloudVisionImages);
         }
 
         private string BuildPersistentDocumentContextBlock(string currentUserMessage, bool isCloudMode)
-            => BuildPersistentDocumentContextBlock(
+            => ChatDocumentContext.BuildPersistentDocumentContextBlock(
                 currentUserMessage,
                 isCloudMode,
                 _chatDocuments,
@@ -931,6 +721,20 @@ namespace Malx_AI
                 return;
 
             bool deletingCurrent = deleteId == _currentChatId;
+            if (deletingCurrent)
+            {
+                _chatOpenTicket++;
+                try { _cancellationTokenSource?.Cancel(); } catch { }
+            }
+            try
+            {
+                foreach (Guid branchId in _branchBook.Delete(deleteId))
+                    File.Delete(GetBranchKvStatePath(branchId));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Delete chat branches warning: {ex.Message}");
+            }
             _chatContent.Remove(deleteId);
             _chatNames.Remove(deleteId);
             _pinnedChatIds.Remove(deleteId);
@@ -957,6 +761,7 @@ namespace Malx_AI
             }
             else if (_chatContent.Count == 0)
             {
+                _currentChatId = -1;
                 NewChat_Click(this, new RoutedEventArgs());
             }
             else
@@ -1047,7 +852,7 @@ namespace Malx_AI
 
             if (importedNames.Count > 0)
             {
-                string summary = BuildAttachmentKindSummary();
+                string summary = BuildAttachmentKindSummary(_chatDocuments);
                 bool hasImages = _chatDocuments.Any(d => d.IsImage);
                 string imageNote = !hasImages
                     ? string.Empty
@@ -1133,40 +938,40 @@ namespace Malx_AI
 
         /// <summary>Numbered view of every file attached to this chat, in attach order.</summary>
         private IReadOnlyList<AttachmentReferenceEntry> BuildChatAttachmentIndex()
-            => BuildChatAttachmentIndex(_chatDocuments);
-
-        private static IReadOnlyList<AttachmentReferenceEntry> BuildChatAttachmentIndex(
-            IReadOnlyList<ChatDocumentAttachment>? documents)
-            => AttachmentReferenceResolver.BuildIndex(
-                (documents ?? []).Select(doc => (doc.Name, doc.IsImage, GetAttachmentKindLabel(doc))));
+            => ChatDocumentContext.BuildChatAttachmentIndex(_chatDocuments);
 
         private UpdateCheckResult? _availableUpdate;
         private bool _updateDownloadInProgress;
         private CancellationTokenSource? _updateDownloadCts;
 
-        private async Task CheckForAppUpdateOnStartupAsync()
+        private readonly UpdateCheckSchedule _updateSchedule = new();
+        private string? _announcedUpdateTag;
+
+        /// <summary>Checks at the start and again for as long as Yardcat is open (see UpdateCheckSchedule).</summary>
+        private async Task RunUpdateChecksAsync()
         {
+            await Dispatcher.InvokeAsync(() => AppVersionLabel.Text = $"Version {UpdateCheckService.GetCurrentVersionText()}");
+            await Dispatcher.InvokeAsync(() => _updateSchedule.RunAsync(CheckForUpdateInBackgroundAsync)).Task.Unwrap();
+        }
+
+        private async Task<bool?> CheckForUpdateInBackgroundAsync()
+        {
+            if (_updateDownloadInProgress)
+                return null;
+
+            if (_availableUpdate == null)
+                UpdateCheckStatusText.Text = "Checking GitHub for updates…";
             try
             {
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    AppVersionLabel.Text = $"Version {UpdateCheckService.GetCurrentVersionText()}";
-                    UpdateCheckStatusText.Text = "Checking GitHub for updates…";
-                    CheckForUpdatesButton.IsEnabled = false;
-                });
-
-                UpdateCheckResult? result = await UpdateCheckService.CheckForUpdateAsync().ConfigureAwait(false);
-                await Dispatcher.InvokeAsync(() => ApplyUpdateCheckResult(result, notifyIfAvailable: true));
+                UpdateCheckResult? result = await UpdateCheckService.CheckForUpdateAsync();
+                ApplyUpdateCheckResult(result, automatic: true);
+                return result != null;
             }
             catch (Exception ex)
             {
-                // Offline or rate-limited startup must never surface an error for an optional check.
-                Debug.WriteLine($"Update check failed: {ex.Message}");
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    UpdateCheckStatusText.Text = "Could not check GitHub. Axiom will try again later.";
-                    CheckForUpdatesButton.IsEnabled = true;
-                });
+                // A background check never shows an error.
+                await BackendLogService.LogErrorAsync("UpdateCheck", ex);
+                return false;
             }
         }
 
@@ -1180,7 +985,8 @@ namespace Malx_AI
             try
             {
                 UpdateCheckResult? result = await UpdateCheckService.CheckForUpdateAsync();
-                ApplyUpdateCheckResult(result, notifyIfAvailable: false);
+                _updateSchedule.Report(result != null);
+                ApplyUpdateCheckResult(result, automatic: false);
             }
             catch (Exception ex)
             {
@@ -1193,19 +999,26 @@ namespace Malx_AI
             }
         }
 
-        private void ApplyUpdateCheckResult(UpdateCheckResult? result, bool notifyIfAvailable)
+        private void ApplyUpdateCheckResult(UpdateCheckResult? result, bool automatic)
         {
+            // A download may have been started while GitHub was asked; its banner is left alone.
+            if (_updateDownloadInProgress)
+                return;
+
             CheckForUpdatesButton.IsEnabled = true;
             if (result == null)
             {
-                UpdateCheckStatusText.Text = "Could not reach GitHub. Axiom will check again next launch.";
+                // An update that is already on offer stays on screen when a later background check fails.
+                if (!automatic || _availableUpdate == null)
+                    UpdateCheckStatusText.Text = "Could not reach GitHub. Yardcat will check again later.";
                 return;
             }
 
             if (!result.IsNewerVersionAvailable)
             {
+                HideUpdateBanner();
                 _availableUpdate = null;
-                UpdateCheckStatusText.Text = $"Axiom {UpdateCheckService.GetCurrentVersionText()} is up to date.";
+                UpdateCheckStatusText.Text = $"Yardcat {UpdateCheckService.GetCurrentVersionText()} is up to date.";
                 return;
             }
 
@@ -1214,9 +1027,15 @@ namespace Malx_AI
             UpdateCheckStatusText.Text = result.HasPackageAsset
                 ? $"{result.LatestVersionTag} is available{size}."
                 : $"{result.LatestVersionTag} is available, but the release has no supported Windows package.";
+
+            // In the background each release is announced once, so a banner that was closed stays closed.
+            bool isNew = _announcedUpdateTag != result.LatestVersionTag;
+            _announcedUpdateTag = result.LatestVersionTag;
+            if (automatic && !isNew)
+                return;
             ShowUpdateBanner(result);
 
-            if (notifyIfAvailable)
+            if (automatic)
                 WindowsToastNotificationService.ShowUpdateAvailableIfInactive(result.LatestVersionTag);
         }
 
@@ -1225,7 +1044,7 @@ namespace Malx_AI
             if (UpdateBannerBorder == null)
                 return;
 
-            UpdateBannerTitleText.Text = $"Axiom {update.LatestVersionTag} is available";
+            UpdateBannerTitleText.Text = $"Yardcat {update.LatestVersionTag} is available";
             string size = update.PackageSizeBytes > 0 ? $" ({FormatFileSize(update.PackageSizeBytes)})" : string.Empty;
             string installText = update.HasPackageAsset
                 ? $"Download and install{size}. Chats and settings are preserved."
@@ -1297,7 +1116,7 @@ namespace Malx_AI
             {
                 AxiomDialog.Show(
                     "Automatic installation is disabled in Visual Studio/Debug builds. Test it from a clean Release publish ZIP.",
-                    "Axiom updater",
+                    "Yardcat updater",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
                 return;
@@ -1317,20 +1136,20 @@ namespace Malx_AI
                     // full package). Any problem falls through to the full ZIP below.
                     try
                     {
-                        UpdateBannerTitleText.Text = $"Downloading Axiom {update.LatestVersionTag}…";
+                        UpdateBannerTitleText.Text = $"Downloading Yardcat {update.LatestVersionTag}…";
                         UpdateBannerDetailText.Text = $"Downloading only what changed ({FormatFileSize(delta.SizeBytes)})…";
                         var deltaProgress = new Progress<double>(percent =>
                             UpdateBannerDetailText.Text = $"{percent:F0}% downloaded · {FormatFileSize(delta.SizeBytes)} (changes only)");
                         string deltaPath = await UpdateCheckService.DownloadDeltaAsync(update, delta, deltaProgress, _updateDownloadCts.Token);
                         UpdateBannerTitleText.Text = "Preparing update…";
-                        UpdateBannerDetailText.Text = "Verifying every file and staging the new Axiom version.";
+                        UpdateBannerDetailText.Text = "Verifying every file and staging the new Yardcat version.";
                         PreparedUpdate preparedDelta = await UpdateApplyService.PrepareDeltaUpdateAsync(
                             update, delta, deltaPath, _updateDownloadCts.Token);
                         _ = BackendLogService.LogEventAsync("UpdateDelta",
                             $"Staged {update.LatestVersionTag} from {delta.Name} ({delta.SizeBytes:N0} bytes) instead of the full package ({update.PackageSizeBytes:N0} bytes).");
 
                         UpdateBannerTitleText.Text = "Restarting to update";
-                        UpdateBannerDetailText.Text = "Saving your work. Axiom will close and reopen automatically—do not relaunch it manually.";
+                        UpdateBannerDetailText.Text = "Saving your work. Yardcat will close and reopen automatically—do not relaunch it manually.";
                         await PrepareForUpdateShutdownAsync();
                         UpdateApplyService.LaunchPreparedUpdate(preparedDelta, Environment.ProcessId);
                         await Task.Delay(500);
@@ -1346,7 +1165,7 @@ namespace Malx_AI
 
                 if (update.PackageKind == UpdatePackageKind.Zip)
                 {
-                    UpdateBannerTitleText.Text = $"Downloading Axiom {update.LatestVersionTag}…";
+                    UpdateBannerTitleText.Text = $"Downloading Yardcat {update.LatestVersionTag}…";
                     UpdateBannerDetailText.Text = "Starting secure download…";
                     var zipProgress = new Progress<double>(percent =>
                         UpdateBannerDetailText.Text = $"{percent:F0}% downloaded · {FormatFileSize(update.PackageSizeBytes)} total");
@@ -1357,14 +1176,14 @@ namespace Malx_AI
                         _updateDownloadCts.Token);
 
                     UpdateBannerTitleText.Text = "Preparing update…";
-                    UpdateBannerDetailText.Text = "Verifying and staging the new Axiom files.";
+                    UpdateBannerDetailText.Text = "Verifying and staging the new Yardcat files.";
                     PreparedUpdate prepared = await UpdateApplyService.PrepareZipUpdateAsync(
                         update,
                         packagePath,
                         _updateDownloadCts.Token);
 
                     UpdateBannerTitleText.Text = "Restarting to update";
-                    UpdateBannerDetailText.Text = "Saving your work. Axiom will close and reopen automatically—do not relaunch it manually.";
+                    UpdateBannerDetailText.Text = "Saving your work. Yardcat will close and reopen automatically—do not relaunch it manually.";
                     await PrepareForUpdateShutdownAsync();
                     UpdateApplyService.LaunchPreparedUpdate(prepared, Environment.ProcessId);
                     await Task.Delay(500);
@@ -1372,18 +1191,14 @@ namespace Malx_AI
                     return;
                 }
 
-                UpdateBannerTitleText.Text = $"Downloading Axiom {update.LatestVersionTag}…";
+                UpdateBannerTitleText.Text = $"Downloading Yardcat {update.LatestVersionTag}…";
                 UpdateBannerDetailText.Text = "Starting download…";
                 var progress = new Progress<double>(percent => UpdateBannerDetailText.Text = $"{percent:F0}% downloaded");
 
-                string installerPath = await UpdateCheckService.DownloadInstallerAsync(
-                    update.InstallerDownloadUrl,
-                    update.InstallerFileName,
-                    progress,
-                    CancellationToken.None);
+                string installerPath = await UpdateCheckService.DownloadPackageAsync(update, progress, CancellationToken.None);
 
                 UpdateBannerTitleText.Text = "Download complete";
-                UpdateBannerDetailText.Text = "Launching the installer — Axiom will close.";
+                UpdateBannerDetailText.Text = "Launching the installer — Yardcat will close.";
                 Process.Start(new ProcessStartInfo { FileName = installerPath, UseShellExecute = true });
 
                 await Task.Delay(900);
@@ -1393,7 +1208,7 @@ namespace Malx_AI
             {
                 await BackendLogService.LogErrorAsync("UpdateDownload", ex);
                 UpdateBannerTitleText.Text = "Update download failed";
-                UpdateBannerDetailText.Text = "Click to open the release page and download manually.";
+                UpdateBannerDetailText.Text = ex is System.IO.InvalidDataException ? ex.Message : "Click to open the release page and download manually.";
                 // Keep the original release metadata so the user can retry a transient download
                 // or staging failure without restarting Axiom.
                 _availableUpdate = update;
@@ -1556,59 +1371,6 @@ namespace Malx_AI
             }
         }
 
-        private static ChatMessageState CreateChatMessageState(ChatMessage msg)
-        {
-            return new ChatMessageState
-            {
-                Id = msg.Id,
-                Role = msg.Role,
-                Content = msg.Content,
-                ThinkingContent = msg.ThinkingContent,
-                ThinkingHeaderText = msg.ThinkingHeaderText,
-                ModelLabel = msg.ModelLabel,
-                Timestamp = msg.Timestamp,
-                Importance = msg.Importance.ToString(),
-                IsCompactionProtected = msg.IsCompactionProtected,
-                IsCompactionMarker = msg.IsCompactionMarker,
-                CompactionSummaries = msg.CompactionSummaries,
-                CloudPromptTokens = msg.CloudPromptTokens,
-                CloudCompletionTokens = msg.CloudCompletionTokens,
-                CloudTotalTokens = msg.CloudTotalTokens,
-                CanvasReplyText = msg.CanvasReplyText,
-                AttachedImageSources = msg.AttachedImageSources?.ToList() ?? new List<string>()
-            };
-        }
-
-        private static ChatMessage CreateChatMessageFromState(ChatMessageState state)
-        {
-            return new ChatMessage(state.Role, state.Content)
-            {
-                Id = state.Id,
-                ThinkingContent = state.ThinkingContent,
-                ThinkingHeaderText = string.IsNullOrWhiteSpace(state.ThinkingHeaderText) ? "Thinking" : state.ThinkingHeaderText,
-                ModelLabel = state.ModelLabel,
-                Timestamp = state.Timestamp,
-                Importance = Enum.TryParse<MessageImportance>(state.Importance, out var importance) ? importance : MessageImportance.Low,
-                IsCompactionProtected = state.IsCompactionProtected,
-                CloudPromptTokens = state.CloudPromptTokens,
-                CloudCompletionTokens = state.CloudCompletionTokens,
-                CloudTotalTokens = state.CloudTotalTokens,
-                CanvasReplyText = state.CanvasReplyText,
-                AttachedImageSources = state.AttachedImageSources?.ToList() ?? new List<string>()
-            };
-        }
-
-        private string BuildBranchActionLabel(string prefix, string content)
-        {
-            string firstLine = (content ?? string.Empty)
-                .Replace("\r\n", "\n")
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => line.Trim())
-                .FirstOrDefault(line => line.Length > 0) ?? "Branch";
-            string label = string.IsNullOrWhiteSpace(prefix) ? firstLine : $"{prefix}: {firstLine}";
-            return label.Length > 32 ? label[..32] + "..." : label;
-        }
-
         private async Task<ChatBranch?> ForkActiveConversationForResendAsync(int prefixMessageCount, int forkMessageIndex, string label)
         {
             if (_isProcessing)
@@ -1618,24 +1380,15 @@ namespace Malx_AI
             }
 
             prefixMessageCount = Math.Clamp(prefixMessageCount, 0, _chatMessages.Count);
+            int chatId = _currentChatId;
             await PersistCurrentChatSessionAsync();
+            if (chatId < 0 || chatId != _currentChatId)
+                return null;
 
-            var branch = new ChatBranch
-            {
-                Name = string.IsNullOrWhiteSpace(label) ? $"Branch {_branches.Count}" : label,
-                ForkMessageIndex = Math.Max(0, forkMessageIndex),
-                Messages = _chatMessages
-                    .Take(prefixMessageCount)
-                    .Where(m => !IsNormalChatNotificationRole(m.Role))
-                    .Select(CreateChatMessageState)
-                    .ToList()
-            };
-
-            _branches.Add(branch);
-            _activeBranchId = branch.Id;
-            LoadMessagesFromBranch(branch);
+            ChatBranch branch = _branchBook.Fork(OpenChatMessages(), prefixMessageCount, forkMessageIndex, label);
+            LoadMessages(ChatBranches.Open(branch));
+            SaveOpenChatNow();
             RefreshBranchNavigator();
-            SaveChatAdvancedState();
             ShowTransientStatus($"Created branch '{branch.Name}'.");
 
             if (!_cloudModeActive)
@@ -1644,19 +1397,43 @@ namespace Malx_AI
                 _ = TrySaveKvStateAsync(GetBranchKvStatePath(branch.Id), CancellationToken.None);
             }
 
-            return branch;
+            return chatId == _currentChatId ? branch : null;
         }
 
-        private void LoadMessagesFromBranch(ChatBranch branch)
+        /// <summary>The open chat with its messages themselves, for the branch rules.</summary>
+        private ChatSession OpenChatMessages() => new("") { Id = _currentChatId, Messages = _chatMessages, BranchId = _branchBook.Of(_currentChatId).ActiveId };
+
+        /// <summary>Writes the open chat at once, after its messages were swapped for a branch's.</summary>
+        private void SaveOpenChatNow()
+        {
+            if (_jsonPersistence != null && CaptureCurrentChatSessionSnapshot() is { } session)
+                _jsonPersistence.SaveChat(session);
+        }
+
+        /// <summary>A reply still being written is stopped and what there is of it is saved before its chat leaves the screen.</summary>
+        private void LeaveOpenChat()
+        {
+            try
+            {
+                if (_isProcessing && CaptureCurrentChatSessionSnapshot() is { } session)
+                {
+                    _branchBook.Save(session);
+                    _jsonPersistence?.SaveChat(session);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Save before leaving chat failed: {ex.Message}");
+            }
+
+            try { _cancellationTokenSource?.Cancel(); } catch { }
+        }
+
+        private void LoadMessages(IReadOnlyList<ChatMessage> messages)
         {
             _chatMessages.Clear();
-            foreach (var m in branch.Messages)
-            {
-                if (IsNormalChatNotificationRole(m.Role))
-                    continue;
-
-                _chatMessages.Add(CreateChatMessageFromState(m));
-            }
+            foreach (ChatMessage message in messages)
+                _chatMessages.Add(message);
 
             UpdateTokenUsageIndicator();
             UpdateNormalChatChrome();
@@ -1683,7 +1460,7 @@ namespace Malx_AI
             if (string.IsNullOrWhiteSpace(userMessage))
                 return;
 
-            if (await ForkActiveConversationForResendAsync(userIndex, userIndex, BuildBranchActionLabel("Regenerate", userMessage)) == null)
+            if (await ForkActiveConversationForResendAsync(userIndex, userIndex, ChatBranchStates.ActionLabel("Regenerate", userMessage)) == null)
                 return;
 
             await SendUserMessageFromInputAsync(userMessage);
@@ -1702,7 +1479,7 @@ namespace Malx_AI
             if (string.IsNullOrWhiteSpace(edited))
                 return;
 
-            if (await ForkActiveConversationForResendAsync(userIndex, userIndex, BuildBranchActionLabel("Edit", edited)) == null)
+            if (await ForkActiveConversationForResendAsync(userIndex, userIndex, ChatBranchStates.ActionLabel("Edit", edited)) == null)
                 return;
 
             await SendUserMessageFromInputAsync(edited.Trim());
@@ -1736,7 +1513,7 @@ namespace Malx_AI
 
             string alternateModelId = ResolveOtherCloudModelId(msg.ModelLabel);
             string alternateLabel = _openRouterChatService.ResolveModelLabel(alternateModelId);
-            if (await ForkActiveConversationForResendAsync(userIndex, userIndex, BuildBranchActionLabel($"Retry {alternateLabel}", userMessage)) == null)
+            if (await ForkActiveConversationForResendAsync(userIndex, userIndex, ChatBranchStates.ActionLabel($"Retry {alternateLabel}", userMessage)) == null)
                 return;
 
             await SendUserMessageFromInputAsync(userMessage, alternateModelId);
@@ -1774,7 +1551,7 @@ namespace Malx_AI
                 : OpenRouterChatService.Edios15ModelId;
         }
 
-        private void BranchMessage_Click(object sender, RoutedEventArgs e)
+        private async void BranchMessage_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button b || b.Tag is not ChatMessage msg)
                 return;
@@ -1785,33 +1562,31 @@ namespace Malx_AI
             string label = _chatMessages.Skip(idx + 1).FirstOrDefault(m => m.Role == "user")?.Content ?? "Branch";
             if (label.Length > 24) label = label[..24] + "...";
 
-            var branch = new ChatBranch
-            {
-                Name = string.IsNullOrWhiteSpace(label) ? $"Branch {_branches.Count}" : label,
-                ForkMessageIndex = idx,
-                Messages = _chatMessages.Take(idx + 1).Select(CreateChatMessageState).ToList()
-            };
-            _branches.Add(branch);
-            _activeBranchId = branch.Id;
-            RefreshBranchNavigator();
-            SaveChatAdvancedState();
-            ShowTransientStatus($"Created branch '{branch.Name}'.");
-            _ = CloneKvStateForBranchAsync(branch.Id);
+            await ForkActiveConversationForResendAsync(idx + 1, idx, label);
         }
 
         private async void BranchNavigatorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (BranchNavigatorCombo.SelectedItem is not ChatBranch branch)
+            if (BranchNavigatorCombo.SelectedItem is not ChatBranch branch
+                || branch.Id == _branchBook.Of(_currentChatId).ActiveId)
                 return;
 
+            if (_isProcessing)
+            {
+                ShowTransientStatus("Wait for the current response to finish first.");
+                RefreshBranchNavigator();
+                return;
+            }
+
+            int chatId = _currentChatId;
             await PersistCurrentChatSessionAsync();
-            _activeBranchId = branch.Id;
-            LoadMessagesFromBranch(branch);
+            if (chatId != _currentChatId || _branchBook.Switch(OpenChatMessages(), branch.Id) is not { } messages)
+                return;
 
+            LoadMessages(messages);
+            SaveOpenChatNow();
             await TryLoadKvStateForBranchAsync(branch.Id, CancellationToken.None);
-
             UpdateTokenUsageIndicator();
-            SaveChatAdvancedState();
         }
 
         private void LoadThemePreference()
@@ -1943,8 +1718,8 @@ namespace Malx_AI
             MessageBoxResult confirm = AxiomDialog.Show(
                 "This permanently deletes chats, Workplace sessions, menu/settings values, connectors, API keys, and caches " +
                 "for this app profile only:\n\n" + AppDataPaths.Root +
-                "\n\nIt does not modify the installed/published app files. Other profiles (for example Axiom-Dev vs Axiom) are left alone." +
-                "\n\nAxiom will close after reset so the next launch is clean. Continue?",
+                "\n\nIt does not modify the installed/published app files. Other profiles (for example the one that test builds use) are left alone." +
+                "\n\nYardcat will close after reset so the next launch is clean. Continue?",
                 "Reset all local app data",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
@@ -1956,7 +1731,7 @@ namespace Malx_AI
             {
                 AxiomDialog.Show(
                     "Could not fully reset local data:\n" + (error ?? "Unknown error") +
-                    "\n\nClose Axiom and delete the folder manually if needed.",
+                    "\n\nClose Yardcat and delete the folder manually if needed.",
                     "Reset failed",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -1965,7 +1740,7 @@ namespace Malx_AI
 
             AxiomDialog.Show(
                 "Local app data was cleared (chats, Workplace, settings/menu state, connectors, keys, caches). " +
-                "Axiom will now exit — open it again for a fresh start.",
+                "Yardcat will now exit — open it again for a fresh start.",
                 "Reset complete",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -2034,7 +1809,7 @@ namespace Malx_AI
         private void EditProfileName_Click(object sender, RoutedEventArgs e)
         {
             string current = UserProfileStatsService.Shared.GetSummary().DisplayName;
-            string? entered = PromptForText("Your Name", "Enter your display name for Axiom Profile:", current);
+            string? entered = PromptForText("Your Name", "Enter your display name for Yardcat Profile:", current);
             if (entered == null)
                 return;
             UserProfileStatsService.Shared.SetDisplayName(entered);
@@ -2079,8 +1854,8 @@ namespace Malx_AI
             HighlightProfileModeButton(ProfileModeCumulativeButton, _activeProfileViewMode == TokenActivityViewMode.Cumulative);
 
             AppThemePalette palette = AppTheme.Current;
-            Color emptyColor = ParseHexColorOrDefault(palette.Surface, Color.FromRgb(0x21, 0x1F, 0x1D));
-            Color accentColor = ParseHexColorOrDefault(palette.Accent, Color.FromRgb(0xB8, 0x92, 0x4A));
+            Color emptyColor = ParseHexColorOrDefault(palette.Surface, Color.FromRgb(0x1D, 0x21, 0x17));
+            Color accentColor = ParseHexColorOrDefault(palette.Accent, Color.FromRgb(0x6C, 0xC2, 0x4A));
             SolidColorBrush[] levelBrushes =
             [
                 new(BlendRgb(emptyColor, Colors.White, 0.04)),
@@ -2178,8 +1953,8 @@ namespace Malx_AI
         {
             if (button == null)
                 return;
-            button.Background = AppTheme.Brush(selected ? "#2A241B" : "Transparent");
-            button.Foreground = AppTheme.Brush(selected ? "#F5D591" : "#B0A89F");
+            button.Background = AppTheme.Brush(selected ? "#242A23" : "Transparent");
+            button.Foreground = AppTheme.Brush(selected ? "#CFE3C4" : "#A3A6A0");
             button.BorderBrush = Brushes.Transparent;
             button.BorderThickness = new Thickness(0);
         }
@@ -2282,14 +2057,6 @@ namespace Malx_AI
 
         private void NewChat_Click(object sender, RoutedEventArgs e)
         {
-            // Stop any in-flight generation first: the executor reset below must not race
-            // an active decode, and the cancelled turn's cleanup path resets safely under
-            // the decode gate.
-            if (_cancellationTokenSource != null && !_cancellationTokenSource.IsCancellationRequested)
-            {
-                try { _cancellationTokenSource.Cancel(); } catch { }
-            }
-
             // Pressing New chat while already on an empty new chat used to add another empty
             // "New chat" row each time (UI test 2026-11-25); the rows could not be told apart.
             // Stay on the empty chat instead.
@@ -2306,6 +2073,9 @@ namespace Malx_AI
                 return;
             }
 
+            // Also stops any in-flight generation: the executor reset below must not race an active decode.
+            LeaveOpenChat();
+            _chatOpenTicket++;
             _chatCounter++;
             _currentChatId = _chatCounter;
             string chatName = "New chat";
@@ -2320,10 +2090,6 @@ namespace Malx_AI
             _chatNames[_currentChatId] = chatName;
             RefreshTitleBarChatTitle();
 
-            // Start each new chat with a fresh branch lineage to avoid cross-topic KV bleed.
-            _branches.Clear();
-            _activeBranchId = Guid.Empty;
-            InitializeBranchingIfEmpty();
             RefreshBranchNavigator();
 
             if (_model != null && _activeModelParams != null)
@@ -2654,19 +2420,29 @@ namespace Malx_AI
 
         private async Task LoadChatAsync(int chatId, string chatName)
         {
+            if (chatId == _currentChatId && _isProcessing)
+                return;
+
+            // Read the file before anything on screen changes.
+            int ticket = ++_chatOpenTicket;
+            ChatSession? persisted = null;
+            if (_jsonPersistence != null)
+            {
+                persisted = await _jsonPersistence.LoadChatAsync(chatId);
+            }
+            if (ticket != _chatOpenTicket)
+                return;
+
+            LeaveOpenChat();
             _currentChatId = chatId;
             _chatMessages.Clear();
             _chatDocuments.Clear();
             _documentRetriever.ClearChunks();
             ResetNormalProjectCanvas();
             _chatNames[chatId] = chatName;
+            _branchBook.Opened(chatId, persisted?.BranchId);
             RefreshTitleBarChatTitle();
-
-            ChatSession? persisted = null;
-            if (_jsonPersistence != null)
-            {
-                persisted = await _jsonPersistence.LoadChatAsync(chatId);
-            }
+            RefreshBranchNavigator();
 
             if (persisted?.Messages != null && persisted.Messages.Count > 0)
             {
@@ -2690,7 +2466,8 @@ namespace Malx_AI
                         CloudPromptTokens = m.CloudPromptTokens,
                         CloudCompletionTokens = m.CloudCompletionTokens,
                         CloudTotalTokens = m.CloudTotalTokens,
-                        CanvasReplyText = m.CanvasReplyText
+                        CanvasReplyText = m.CanvasReplyText,
+                        AttachedImageSources = m.AttachedImageSources?.ToList() ?? new List<string>()
                     });
                 }
 
@@ -2989,8 +2766,9 @@ namespace Malx_AI
             ShowTransientStatus(message);
         }
 
-        private void NotifyNormalChatFailure(string message, bool includeTranscript = false)
+        private void NotifyNormalChatFailure(string message, bool includeTranscript = false, ReplyEnd end = ReplyEnd.Failed)
         {
+            _replyEnd = end;
             string normalized = string.IsNullOrWhiteSpace(message) ? "An unexpected error occurred." : message.Trim();
             _ = ShowNonIntrusiveErrorAsync(normalized);
             if (includeTranscript)
@@ -3119,12 +2897,6 @@ namespace Malx_AI
             return current.Message;
         }
 
-        private static bool ShouldUseDocumentContext(string query, IReadOnlyCollection<ChatDocumentAttachment> chatDocuments)
-        {
-            // Any non-empty query with documents attached should be able to see them.
-            return chatDocuments is { Count: > 0 } && !string.IsNullOrWhiteSpace(query);
-        }
-
         private void InitializePromptAndPresetDefaults()
         {
             if (_promptTemplates.Count == 0)
@@ -3134,30 +2906,20 @@ namespace Malx_AI
                 _systemPromptPresets.AddRange(ChatAdvancedStatePersistence.GetBuiltInSystemPromptPresets());
         }
 
-        private void InitializeBranchingIfEmpty()
-        {
-            if (_branches.Count > 0)
-                return;
-
-            var main = new ChatBranch { Name = "Main", ForkMessageIndex = 0 };
-            _branches.Add(main);
-            _activeBranchId = main.Id;
-            RefreshBranchNavigator();
-        }
-
         private void RefreshBranchNavigator()
         {
-            if (_branches.Count <= 1)
+            ChatBranches branches = _branchBook.Of(_currentChatId);
+            BranchNavigatorCombo.ItemsSource = null;
+            if (branches.Items.Count <= 1)
             {
                 BranchNavigatorBorder.Visibility = Visibility.Collapsed;
                 return;
             }
 
             BranchNavigatorBorder.Visibility = Visibility.Visible;
-            BranchNavigatorCombo.ItemsSource = null;
-            BranchNavigatorCombo.ItemsSource = _branches;
+            BranchNavigatorCombo.ItemsSource = branches.Items;
             BranchNavigatorCombo.DisplayMemberPath = "Name";
-            BranchNavigatorCombo.SelectedItem = _branches.FirstOrDefault(b => b.Id == _activeBranchId);
+            BranchNavigatorCombo.SelectedItem = branches.Active;
         }
 
         private void PopulateNextMessageModelSelector()
@@ -3317,9 +3079,22 @@ namespace Malx_AI
                 if (state == null)
                     return;
 
-                _branches.Clear();
-                _branches.AddRange(state.Branches.Select(CloneChatBranch));
-                _activeBranchId = state.ActiveBranchId;
+                // Kept as they are until they have safely reached their chats.
+                _unassignedBranches = state.Branches.Select(CloneChatBranch).ToList();
+                if (_unassignedBranches.Any(branch => branch.Messages.Count > 0) && _jsonPersistence != null)
+                {
+                    try
+                    {
+                        _unassignedBranches = _branchBook.Adopt(_unassignedBranches, _jsonPersistence.GetChatIndex()
+                            .Select(entry => _jsonPersistence.LoadChat(entry.Id) is { } chat ? Numbered(chat, entry.Id) : null)
+                            .OfType<ChatSession>()
+                            .ToList());
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Old branch list kept as it was: {ex.Message}");
+                    }
+                }
 
                 _pinnedMessages.Clear();
                 foreach (var p in state.PinnedMessages)
@@ -3389,11 +3164,11 @@ namespace Malx_AI
 
         private string? PromptForText(string title, string prompt, string defaultValue = "")
         {
-            var bg = new SolidColorBrush(Color.FromRgb(0x17, 0x16, 0x15));
-            var surface = new SolidColorBrush(Color.FromRgb(0x21, 0x1F, 0x1D));
-            var border = new SolidColorBrush(Color.FromRgb(0x30, 0x2D, 0x2A));
-            var fg = new SolidColorBrush(Color.FromRgb(0xED, 0xE8, 0xE3));
-            var secondary = new SolidColorBrush(Color.FromRgb(0x8A, 0x82, 0x79));
+            var bg = new SolidColorBrush(Color.FromRgb(0x14, 0x17, 0x0F));
+            var surface = new SolidColorBrush(Color.FromRgb(0x1D, 0x21, 0x17));
+            var border = new SolidColorBrush(Color.FromRgb(0x2F, 0x36, 0x27));
+            var fg = new SolidColorBrush(Color.FromRgb(0xED, 0xF0, 0xE6));
+            var secondary = new SolidColorBrush(Color.FromRgb(0x85, 0x8E, 0x79));
             SolidColorBrush accent = AppTheme.Brush(p => p.Accent);
 
             var window = new Window
@@ -3587,6 +3362,12 @@ namespace Malx_AI
             };
         }
 
+        private static ChatSession Numbered(ChatSession chat, int id)
+        {
+            chat.Id = id;
+            return chat;
+        }
+
         private static ChatBranch CloneChatBranch(ChatBranch branch)
         {
             return new ChatBranch
@@ -3703,7 +3484,8 @@ namespace Malx_AI
                 Id = _currentChatId,
                 Name = _chatNames.TryGetValue(_currentChatId, out string savedName) ? savedName : $"Chat{_currentChatId}",
                 CreatedAt = DateTime.Now,
-                UpdatedAt = DateTime.Now
+                UpdatedAt = DateTime.Now,
+                BranchId = _branchBook.Of(_currentChatId) is { Active: { } open } ? open.Id : null
             };
 
             session.AttachedDocuments = _chatDocuments
@@ -3721,7 +3503,7 @@ namespace Malx_AI
 
             foreach (var msg in _chatMessages)
             {
-                if (IsNormalChatNotificationRole(msg.Role))
+                if (IsNormalChatNotificationRole(msg.Role) || (msg.IsStreaming && string.IsNullOrWhiteSpace(msg.Content)))
                     continue;
 
                 session.Messages.Add(new ChatMessage(msg.Role, msg.Content)
@@ -3730,6 +3512,8 @@ namespace Malx_AI
                     Timestamp = msg.Timestamp,
                     ModelLabel = msg.ModelLabel,
                     ThinkingContent = msg.ThinkingContent,
+                    ThinkingHeaderText = msg.ThinkingHeaderText,
+                    AttachedImageSources = msg.AttachedImageSources.ToList(),
                     IsPinned = msg.IsPinned,
                     Importance = msg.Importance,
                     IsCompactionProtected = msg.IsCompactionProtected,
@@ -3792,212 +3576,11 @@ namespace Malx_AI
             return snapshot;
         }
 
-        private static bool ShouldInjectPersistentDocumentContext(string currentUserMessage, IReadOnlyCollection<ChatDocumentAttachment> chatDocuments, IReadOnlyList<ChatMessage> chatMessages)
-        {
-            if (chatDocuments == null || chatDocuments.Count == 0)
-                return false;
-
-            // When documents are attached, ANY real user message should be answered with the
-            // document in context — the user attached the file precisely to discuss it. The old
-            // gate required >=2 words or an explicit doc cue, which silently dropped the document
-            // for short prompts like "summarize", "explain", or "review"; the model then truthfully
-            // replied that it could not read the attached file (the core "can't read the file"
-            // complaint). The per-turn document budget already bounds how much is injected, so
-            // injecting whenever the turn has any content is safe and correct.
-            if (!string.IsNullOrWhiteSpace(currentUserMessage))
-                return true;
-
-            if (ShouldUseDocumentContext(currentUserMessage, chatDocuments)
-                || MentionsAttachedDocumentName(currentUserMessage, chatDocuments)
-                || ContainsDocumentFollowUpCue(currentUserMessage))
-            {
-                return true;
-            }
-
-            return chatMessages
-                .TakeLast(8)
-                .Any(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase)
-                    && (ShouldUseDocumentContext(m.Content, chatDocuments)
-                        || MentionsAttachedDocumentName(m.Content, chatDocuments)
-                        || ContainsDocumentFollowUpCue(m.Content)));
-        }
-
-        private static string BuildDocumentRetrievalQuery(string currentUserMessage, IReadOnlyList<ChatMessage> chatMessages, IReadOnlyCollection<ChatDocumentAttachment> chatDocuments)
-        {
-            var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(currentUserMessage))
-                parts.Add(currentUserMessage.Trim());
-
-            // Include recent user messages regardless of doc-cue for richer retrieval context
-            foreach (string prior in chatMessages
-                .Where(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(m.Content))
-                .Select(m => m.Content.Trim())
-                .Reverse()
-                .Where(text => !string.Equals(text, currentUserMessage?.Trim(), StringComparison.Ordinal))
-                .Take(3))
-            {
-                parts.Add(prior);
-            }
-
-            // Add document name stems as additional keyword hints
-            foreach (var doc in (chatDocuments ?? []).Take(4))
-            {
-                string stem = Path.GetFileNameWithoutExtension(doc.Name);
-                if (!string.IsNullOrWhiteSpace(stem) && stem.Length >= 3)
-                    parts.Add(stem);
-            }
-
-            return string.Join("\n", parts.Distinct(StringComparer.Ordinal));
-        }
-
-        private string BuildPersistentDocumentContextBlock(string currentUserMessage, bool isCloudMode, IReadOnlyList<ChatDocumentAttachment> chatDocuments, IReadOnlyList<ChatMessage> chatMessages, int contextSize)
-        {
-            int attachedCount = chatDocuments?.Count ?? 0;
-            bool hasTextDocs = chatDocuments?.Any(doc => doc.HasTextContent && !doc.IsImage) ?? false;
-            if (!hasTextDocs || !ShouldInjectPersistentDocumentContext(currentUserMessage, chatDocuments, chatMessages))
-            {
-                if (attachedCount > 0)
-                {
-                    // Documents are attached but nothing will be injected — log why, because
-                    // the model will answer "please provide the document" and the cause
-                    // (failed text extraction vs. injection gate) is invisible otherwise.
-                    _ = BackendLogService.LogEventAsync(
-                        "DocumentContextInjection",
-                        $"Injected:false\nAttachedDocs:{attachedCount}\nDocsWithText:{chatDocuments?.Count(d => d.HasTextContent && !d.IsImage) ?? 0}\nReason:{(hasTextDocs ? "GateRejected" : "NoExtractedText")}\nPrompt:{currentUserMessage}");
-                }
-
-                return string.Empty;
-            }
-
-            // Cloud: routed models expose ~131k-token windows, so documents get a generous
-            // fixed budget (~15k tokens) — most attachments inject whole instead of chunked.
-            // Local: the budget must leave room for generation and system/history, but the old
-            // flat 2,048-token reserve starved documents on small context windows (a 3k-ctx
-            // model floored at 1,500 chars — barely a paragraph). The reserve now scales with
-            // the window (ComputeLocalMaxGenerationTokens), and the inference MaxTokens uses the
-            // SAME value, so the budget and the actual decode stay consistent and never overflow.
-            int generationReserve = ComputeLocalMaxGenerationTokens(contextSize, documentAttached: true);
-            int sysHistReserve = Math.Clamp(contextSize / 8, 256, 1100);
-            int localUsableTokens = Math.Max(700, contextSize - generationReserve - sysHistReserve);
-            // The cap scales with the window: the old flat 16,000-char ceiling wasted most
-            // of an 8k+ context, forcing chunk retrieval where the whole file would fit.
-            int maxChars = isCloudMode
-                ? 60000
-                : Math.Clamp(localUsableTokens * 3, 1800, 48000);
-
-            var textDocuments = chatDocuments.Where(doc => doc.HasTextContent && !doc.IsImage).ToList();
-
-            // When every attached document fits in the budget, inject them whole — retrieval
-            // can only lose information, and "read/analyze this file" needs the full text.
-            int fullInjectionSize = textDocuments.Sum(doc => doc.Content.Length + doc.Name.Length + 32);
-            if (fullInjectionSize <= maxChars)
-            {
-                var fullBuilder = new StringBuilder();
-                fullBuilder.AppendLine();
-                fullBuilder.AppendLine("[[DOCUMENT CONTEXT]]");
-                foreach (ChatDocumentAttachment doc in textDocuments)
-                {
-                    fullBuilder.AppendLine($"=== {doc.Name} (complete) ===");
-                    fullBuilder.AppendLine(doc.Content.Trim());
-                }
-                fullBuilder.AppendLine("[[END DOCUMENT CONTEXT]]");
-                string fullBlock = fullBuilder.ToString();
-                _ = BackendLogService.LogEventAsync(
-                    "DocumentContextInjection",
-                    $"Injected:true\nMode:FullDocuments\nDocs:{textDocuments.Count}\nChars:{fullBlock.Length}\nBudgetChars:{maxChars}\nCtx:{contextSize}\nCloud:{isCloudMode}");
-                return fullBlock;
-            }
-
-            string query = BuildDocumentRetrievalQuery(currentUserMessage, chatMessages, chatDocuments);
-            DocumentRetriever turnRetriever = BuildChatDocumentRetriever(textDocuments);
-            // The char budget above is the hard limit; the chunk cap just bounds retrieval
-            // work, so let larger windows pull more chunks instead of clipping at 10.
-            int maxChunks = isCloudMode
-                ? 24
-                : Math.Clamp(turnRetriever.CalculateMaxChunksForContext(contextSize), 2, 16);
-            // allowFallback: documents are attached and the turn warrants document context, so
-            // always provide at least representative chunks — an empty result makes the model
-            // claim the file is unreadable.
-            List<DocumentChunk> relevantChunks = turnRetriever.RetrieveRelevantChunks(query, maxChunks, allowFallback: true)
-                .GroupBy(chunk => $"{chunk.FileName}:{chunk.ChunkId}")
-                .Select(group => group.First())
-                .ToList();
-
-            if (relevantChunks.Count == 0)
-            {
-                _ = BackendLogService.LogEventAsync(
-                    "DocumentContextInjection",
-                    $"Injected:false\nAttachedDocs:{attachedCount}\nReason:RetrievalReturnedNoChunks\nPrompt:{currentUserMessage}");
-                return string.Empty;
-            }
-
-            var builder = new StringBuilder();
-            builder.AppendLine();
-            builder.AppendLine("[[DOCUMENT CONTEXT]]");
-
-            int charsUsed = 0;
-            foreach (DocumentChunk chunk in relevantChunks)
-            {
-                string entry = $"=== {chunk.FileName} | chunk {chunk.ChunkId + 1} ===\n{chunk.Content.Trim()}\n";
-                if (charsUsed + entry.Length > maxChars)
-                {
-                    int remaining = maxChars - charsUsed;
-                    if (remaining > 160)
-                    {
-                        string truncated = entry[..Math.Min(entry.Length, remaining)].TrimEnd();
-                        builder.AppendLine(truncated);
-                        builder.AppendLine("[...truncated to preserve context budget]");
-                    }
-                    break;
-                }
-
-                builder.Append(entry);
-                charsUsed += entry.Length;
-            }
-
-            builder.AppendLine("[[END DOCUMENT CONTEXT]]");
-            string chunkBlock = builder.ToString();
-            _ = BackendLogService.LogEventAsync(
-                "DocumentContextInjection",
-                $"Injected:true\nMode:RetrievedChunks\nChunks:{relevantChunks.Count}\nChars:{chunkBlock.Length}\nBudgetChars:{maxChars}\nCtx:{contextSize}\nCloud:{isCloudMode}");
-            return chunkBlock;
-        }
-
-        private static bool MentionsAttachedDocumentName(string? message, IReadOnlyCollection<ChatDocumentAttachment> chatDocuments)
-        {
-            if (string.IsNullOrWhiteSpace(message) || chatDocuments == null || chatDocuments.Count == 0)
-                return false;
-
-            string normalized = message.Trim();
-            return chatDocuments.Any(doc =>
-            {
-                if (string.IsNullOrWhiteSpace(doc?.Name))
-                    return false;
-
-                string fileName = Path.GetFileNameWithoutExtension(doc.Name)?.Trim() ?? string.Empty;
-                if (fileName.Length >= 3 && normalized.Contains(fileName, StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                return normalized.Contains(doc.Name.Trim(), StringComparison.OrdinalIgnoreCase);
-            });
-        }
-
-        private static string AppendAttachedDocumentContextToSystemPrompt(string systemPrompt, string documentContext)
-        {
-            if (string.IsNullOrWhiteSpace(documentContext))
-                return systemPrompt;
-
-            return AppendSystemInstruction(
-                systemPrompt,
-                AttachedDocumentRequiredReferenceInstruction + "\n\n" + documentContext);
-        }
-
         private ChatAdvancedStateSnapshot CaptureChatAdvancedStateSnapshot()
         {
             return new ChatAdvancedStateSnapshot
             {
-                Branches = _branches.Select(CloneChatBranch).ToList(),
-                ActiveBranchId = _activeBranchId,
+                Branches = _unassignedBranches.Select(CloneChatBranch).ToList(),
                 PinnedMessages = _pinnedMessages
                     .Where(p => !IsNormalChatNotificationRole(p.Role))
                     .Select(p => new PinnedMessageEntry
@@ -4068,6 +3651,22 @@ namespace Malx_AI
                     if (snapshot.PendingPayload != null)
                         _chatContent[snapshot.PendingPayload.ChatId] = snapshot.PendingPayload.ConversationTranscript;
 
+                    // Branches first: they hold what a new branch takes off the chat.
+                    if (includeChatSession && snapshot.ChatSession != null)
+                    {
+                        void SaveBranches()
+                        {
+                            if (snapshot.ChatSession.Id == _currentChatId)
+                                _branchBook.Save(snapshot.ChatSession);
+                        }
+
+                        // Closing waits for this on the UI thread, so nothing may be queued there from here.
+                        if (Dispatcher.CheckAccess())
+                            SaveBranches();
+                        else
+                            await Dispatcher.InvokeAsync(SaveBranches);
+                    }
+
                     if (includeChatSession && snapshot.ChatSession != null && _jsonPersistence != null)
                         await Task.Run(() => _jsonPersistence.SaveChat(snapshot.ChatSession)).ConfigureAwait(false);
 
@@ -4109,7 +3708,7 @@ namespace Malx_AI
                 {
                     AdvancedSnapshot = includeAdvancedState ? CaptureChatAdvancedStateSnapshot() : null,
                     WorkspaceSnapshot = includeWorkspaceState ? CaptureChatWorkspaceSnapshot() : null,
-                    ActiveBranchId = _activeBranchId,
+                    ActiveBranchId = _branchBook.Of(_currentChatId).ActiveId,
                     CanSaveKvState = includeKvState && !_isProcessing
                 };
 
@@ -4123,7 +3722,7 @@ namespace Malx_AI
                 ChatSession = includeChatSession ? CaptureCurrentChatSessionSnapshot() : null,
                 WorkspaceSnapshot = includeWorkspaceState ? CaptureChatWorkspaceSnapshot() : null,
                 AdvancedSnapshot = includeAdvancedState ? CaptureChatAdvancedStateSnapshot() : null,
-                ActiveBranchId = _activeBranchId,
+                ActiveBranchId = _branchBook.Of(_currentChatId).ActiveId,
                 CanSaveKvState = includeKvState && !_isProcessing
             };
         }
@@ -4138,34 +3737,11 @@ namespace Malx_AI
             return Path.Combine(KvStateFolder, $"branch_{branchId:N}.kvstate");
         }
 
-        private async Task CloneKvStateForBranchAsync(Guid branchId)
-        {
-            try
-            {
-                string sourcePath = GetChatKvStatePath(_currentChatId);
-                string targetPath = GetBranchKvStatePath(branchId);
-
-                if (!File.Exists(sourcePath))
-                {
-                    await TrySaveKvStateForCurrentChatAsync(CancellationToken.None);
-                }
-
-                if (File.Exists(sourcePath))
-                {
-                    await Task.Run(() => File.Copy(sourcePath, targetPath, true));
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"CloneKvStateForBranchAsync fallback: {ex.Message}");
-            }
-        }
-
         private async Task<bool> TrySaveKvStateAsync(string statePath, CancellationToken token)
         {
             try
             {
-                if (_executor == null || _useGemma4LocalCliMode)
+                if (_executor == null)
                     return false;
 
                 Directory.CreateDirectory(KvStateFolder);
@@ -4230,7 +3806,7 @@ namespace Malx_AI
 
         private async Task<bool> TryLoadKvStateAsync(string statePath, CancellationToken token)
         {
-            if (_executor == null || _model == null || _activeModelParams == null || _useGemma4LocalCliMode)
+            if (_executor == null || _model == null || _activeModelParams == null)
                 return false;
 
             if (!File.Exists(statePath))
@@ -4290,7 +3866,7 @@ namespace Malx_AI
         {
             try
             {
-                if (_executor == null || _chatSession == null || _useGemma4LocalCliMode)
+                if (_executor == null || _chatSession == null)
                     return;
 
                 RebuildChatSession();
@@ -4358,30 +3934,6 @@ namespace Malx_AI
 
             if (string.Equals(role, "user", StringComparison.OrdinalIgnoreCase))
                 UpdateCurrentChatTitle(content);
-
-            var activeBranch = _branches.FirstOrDefault(b => b.Id == _activeBranchId);
-            if (activeBranch != null)
-            {
-                activeBranch.Messages.Add(new ChatMessageState
-                {
-                    Id = msg.Id,
-                    Role = msg.Role,
-                    Content = msg.Content,
-                    ThinkingContent = msg.ThinkingContent,
-                    ThinkingHeaderText = msg.ThinkingHeaderText,
-                    ModelLabel = msg.ModelLabel,
-                    Timestamp = msg.Timestamp,
-                    Importance = msg.Importance.ToString(),
-                    IsCompactionProtected = msg.IsCompactionProtected,
-                    IsCompactionMarker = msg.IsCompactionMarker,
-                    CompactionSummaries = msg.CompactionSummaries,
-                    CloudPromptTokens = msg.CloudPromptTokens,
-                    CloudCompletionTokens = msg.CloudCompletionTokens,
-                    CloudTotalTokens = msg.CloudTotalTokens,
-                    CanvasReplyText = msg.CanvasReplyText,
-                    AttachedImageSources = msg.AttachedImageSources.ToList()
-                });
-            }
 
             ScrollChatToEnd(resume: string.Equals(role, "user", StringComparison.OrdinalIgnoreCase));
             UpdateTokenUsageIndicator();
@@ -4572,57 +4124,11 @@ namespace Malx_AI
         {
             bool canSend = _cloudModeActive
                 ? _openRouterChatService.HasAnyValidCloudCredential
-                : (_chatSession != null || _useGemma4LocalCliMode);
+                : (_chatSession != null);
             bool hasInput = !string.IsNullOrWhiteSpace(InputBox?.Text);
             SendButton.IsEnabled = isReady && canSend && hasInput;
             StopButton.IsEnabled = !isReady && _isProcessing;
             InputBox.IsEnabled = isReady;
-        }
-
-        private void WorkplaceCouncilPetToggleRequested(bool enabled)
-        {
-            SetCouncilPetEnabled(enabled);
-        }
-
-        private void WorkplaceCouncilPetStatusChanged(string role, string message)
-        {
-            _councilPetWindow?.UpdateStatus(role, message);
-        }
-
-        private void SetCouncilPetEnabled(bool enabled)
-        {
-            if (!enabled)
-            {
-                if (_councilPetWindow != null)
-                {
-                    _councilPetWindow.DisableRequested -= CouncilPetWindow_DisableRequested;
-                    _councilPetWindow.Close();
-                    _councilPetWindow = null;
-                }
-
-                WorkplaceViewControl?.SetCouncilPetEnabled(false);
-                return;
-            }
-
-            if (_councilPetWindow == null)
-            {
-                _councilPetWindow = new CouncilPetWindow();
-                _councilPetWindow.DisableRequested += CouncilPetWindow_DisableRequested;
-                _councilPetWindow.UpdateStatus("Council Bit", "Watching the council.");
-                _councilPetWindow.Show();
-            }
-            else
-            {
-                if (!_councilPetWindow.IsVisible)
-                    _councilPetWindow.Show();
-            }
-
-            WorkplaceViewControl?.SetCouncilPetEnabled(true);
-        }
-
-        private void CouncilPetWindow_DisableRequested(object? sender, EventArgs e)
-        {
-            SetCouncilPetEnabled(false);
         }
 
         private void SwitchToChat_Click(object sender, RoutedEventArgs e)
@@ -4777,15 +4283,13 @@ namespace Malx_AI
         protected override void OnClosed(EventArgs e)
         {
             _pendingViewSwitch = null;
+            // The programs of the user's own MCP servers end with the app.
+            _ownServers?.Dispose();
             DisposeSystemTray();
             _openRouterChatService.TokenUsageRecorded -= OpenRouterChatService_TokenUsageRecorded;
             StopOpenRouterUsageRefresh();
-            if (_councilPetWindow != null)
-            {
-                _councilPetWindow.DisableRequested -= CouncilPetWindow_DisableRequested;
-                _councilPetWindow.Close();
-                _councilPetWindow = null;
-            }
+            CloseCat();
+            _remote?.Dispose();
 
             if (!_isUpdateShutdownRequested)
             {

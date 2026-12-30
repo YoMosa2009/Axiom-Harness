@@ -13,7 +13,7 @@ namespace Malx_AI.Tests
         {
             string root = @"C:\Projects\MyApp";
 
-            Assert.True(CommandSafetyReviewer.ReferencesPathOutsideScope(@"Get-Content C:\Users\SomeoneElse\secrets.txt", root, out string? outside));
+            Assert.True(CommandSafetyReviewer.ReferencesPathOutsideScope(@"Get-Content C:\Users\you\secrets.txt", root, out string? outside));
             Assert.NotNull(outside);
 
             Assert.True(CommandSafetyReviewer.ReferencesPathOutsideScope(@"type ..\..\Windows\win.ini", root, out string? escaped));
@@ -43,7 +43,8 @@ namespace Malx_AI.Tests
 
             var outsideCall = new AgentToolCall(AgentToolNames.RunCommand, new Dictionary<string, string> { ["command"] = @"Get-Content D:\OtherRepo\file.txt" });
             AgentPermissionDecision scopeDeny = CommandSafetyReviewer.Evaluate(outsideCall, scope, CommandReviewMode.AutoApprove);
-            Assert.Equal(AgentPermission.Deny, scopeDeny.Permission);
+            Assert.Equal(AgentPermission.Ask, scopeDeny.Permission);
+            Assert.Contains(@"D:\OtherRepo\file.txt", scopeDeny.Reason);
         }
 
         [Fact]
@@ -74,7 +75,7 @@ namespace Malx_AI.Tests
         }
 
         [Fact]
-        public void Evaluate_AutoReview_DeclinesRiskyOrOutOfScopeCommandsAndNeverAsks()
+        public void Evaluate_AutoReview_DeclinesRiskyCommandsAndAsksOnlyAboutPlacesOutside()
         {
             var scope = AgentScope.Folder(@"C:\Projects\MyApp");
 
@@ -93,7 +94,9 @@ namespace Malx_AI.Tests
             Assert.Equal(AgentPermission.Deny, CommandSafetyReviewer.Evaluate(remoteCurlCall, scope, CommandReviewMode.AutoReview).Permission);
 
             var outOfScopeDelete = new AgentToolCall(AgentToolNames.RunCommand, new Dictionary<string, string> { ["command"] = @"Remove-Item C:\Windows\Temp\sample -Recurse" });
-            Assert.Equal(AgentPermission.Deny, CommandSafetyReviewer.Evaluate(outOfScopeDelete, scope, CommandReviewMode.AutoReview).Permission);
+            AgentPermissionDecision asked = CommandSafetyReviewer.Evaluate(outOfScopeDelete, scope, CommandReviewMode.AutoReview);
+            Assert.Equal(AgentPermission.Ask, asked.Permission);
+            Assert.NotNull(asked.Outside);
 
             var localCurlCall = new AgentToolCall(AgentToolNames.RunCommand, new Dictionary<string, string> { ["command"] = "curl http://localhost:5198/health" });
             Assert.Equal(AgentPermission.Allow, CommandSafetyReviewer.Evaluate(localCurlCall, scope, CommandReviewMode.AutoReview).Permission);

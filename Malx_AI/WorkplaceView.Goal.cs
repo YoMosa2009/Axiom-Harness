@@ -47,7 +47,7 @@ namespace Malx_AI
             // Pause, remove and status work mid-run; a new goal or a resume waits for the run to end.
             if (_isProcessing && command.Kind is GoalCommandKind.Set or GoalCommandKind.Resume)
             {
-                AppendVisibleNotice("Axiom is still working. Set or resume a goal once this run finishes, or press Stop first.");
+                AppendVisibleNotice("Yardcat is still working. Set or resume a goal once this run finishes, or press Stop first.");
                 return true;
             }
 
@@ -57,13 +57,13 @@ namespace Malx_AI
                 case GoalCommandKind.Set:
                     if (!_agentEnabled)
                     {
-                        AppendVisibleNotice("Goals need Agent Access, so Axiom can work on your files between runs. Turn it on, then set the goal again.");
+                        AppendVisibleNotice("Goals need Agent Access, so Yardcat can work on your files between runs. Turn it on, then set the goal again.");
                         return true;
                     }
                     _goal = WorkplaceGoals.Create(command.Argument, EffortPolicy.Current);
                     AppendChat("notice", $"Goal set: {_goal.Objective}"
                         + (string.IsNullOrWhiteSpace(_goal.DoneWhen) ? string.Empty : $"\nDone when: {_goal.DoneWhen}")
-                        + $"\nAxiom works on it in up to {_goal.MaxRuns} runs, one after another, and stops when it is done, needs you, or stops making progress. Pause it any time from the bar above the message box.");
+                        + $"\nYardcat works on it in up to {_goal.MaxRuns} runs, one after another, and stops when it is done, needs you, or stops making progress. Pause it any time from the bar above the message box.");
                     RefreshGoalBanner();
                     RequestWorkspaceStateSave();
                     _ = RunGoalLoopAsync(resumed: false);

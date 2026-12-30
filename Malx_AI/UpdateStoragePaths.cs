@@ -28,12 +28,22 @@ namespace Malx_AI
             }
         }
 
+        /// <summary>The drive a file or folder is on or will be on. Off Windows any folder can be a disk of its own, such as /home.</summary>
+        internal static DriveInfo? DriveOf(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string? place = Path.GetPathRoot(full);
+            if (!OperatingSystem.IsWindows())
+                for (place = full; !Directory.Exists(place) && Path.GetDirectoryName(place) is { } parent;)
+                    place = parent;
+            return string.IsNullOrWhiteSpace(place) ? null : new DriveInfo(place);
+        }
+
         internal static bool IsDriveAvailable(string path)
         {
             try
             {
-                string? root = Path.GetPathRoot(Path.GetFullPath(path));
-                return !string.IsNullOrWhiteSpace(root) && new DriveInfo(root).IsReady;
+                return DriveOf(path) is { IsReady: true };
             }
             catch
             {
@@ -81,12 +91,7 @@ namespace Malx_AI
         {
             try
             {
-                string full = Path.GetFullPath(path);
-                string? root = Path.GetPathRoot(full);
-                if (string.IsNullOrWhiteSpace(root))
-                    return null;
-                var drive = new DriveInfo(root);
-                return drive.IsReady ? drive.AvailableFreeSpace : null;
+                return DriveOf(path) is { IsReady: true } drive ? drive.AvailableFreeSpace : null;
             }
             catch
             {

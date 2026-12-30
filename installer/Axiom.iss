@@ -1,4 +1,4 @@
-; Axiom Windows installer (Inno Setup 6).
+; Yardcat (formerly Axiom) Windows installer (Inno Setup 6).
 ;
 ; Built by scripts\Build-Installer.ps1 from the same clean package folder as the release ZIP:
 ;   ISCC.exe /DAppVersion=1.10.1 /DSourceDir=<clean package folder> /DOutputDir=<folder> installer\Axiom.iss
@@ -20,9 +20,9 @@
 [Setup]
 ; Never change AppId: Windows and winget use it to recognise upgrades and uninstalls.
 AppId={{6F3A2C1E-8B7D-4E5A-9C0F-2D4B6A8E1F37}
-AppName=Axiom
+AppName=Yardcat
 AppVersion={#AppVersion}
-AppVerName=Axiom {#AppVersion}
+AppVerName=Yardcat {#AppVersion}
 AppPublisher=Mosa (YoMosa2009)
 AppPublisherURL=https://github.com/YoMosa2009/Axiom-Harness
 AppSupportURL=https://github.com/YoMosa2009/Axiom-Harness/issues
@@ -33,21 +33,21 @@ PrivilegesRequiredOverridesAllowed=
 DefaultDirName={localappdata}\Programs\Axiom
 ; A fixed folder keeps "delete the whole app folder on uninstall" safe.
 DisableDirPage=yes
-DefaultGroupName=Axiom
+DefaultGroupName=Yardcat
 DisableProgramGroupPage=yes
-UninstallDisplayName=Axiom
-UninstallDisplayIcon={app}\Axiom Harness.exe
+UninstallDisplayName=Yardcat
+UninstallDisplayIcon={app}\Yardcat.exe
 SetupIconFile=..\Malx_AI\Assets\AxiomLogo.ico
 LicenseFile=..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=Axiom-Setup-v{#AppVersion}-win-x64
+OutputBaseFilename=Yardcat-Setup-v{#AppVersion}-win-x64
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Closes a running Axiom (it holds a single-instance mutex) before replacing files.
+; Closes a running copy (it holds a single-instance mutex) before replacing files.
 AppMutex=Local\Axiom_SingleInstance
 CloseApplications=yes
 RestartApplications=no
@@ -61,12 +61,17 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; The app had another name before; its shortcuts would stay beside the new ones.
+[InstallDelete]
+Type: files; Name: "{userprograms}\Axiom.lnk"
+Type: files; Name: "{userdesktop}\Axiom.lnk"
+
 [Icons]
-Name: "{userprograms}\Axiom"; Filename: "{app}\Axiom Harness.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\Axiom"; Filename: "{app}\Axiom Harness.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userprograms}\Yardcat"; Filename: "{app}\Yardcat.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\Yardcat"; Filename: "{app}\Yardcat.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Axiom Harness.exe"; Description: "Launch Axiom"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Yardcat.exe"; Description: "Launch Yardcat"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; In-app updates add files the installer never recorded; remove the whole (fixed) app folder.

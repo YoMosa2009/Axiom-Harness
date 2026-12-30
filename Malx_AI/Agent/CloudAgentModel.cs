@@ -79,7 +79,7 @@ namespace Malx_AI.Agent
         public string? Unavailable =>
             _service.HasCredentialForModel(_modelId)
                 ? null
-                : "Cloud mode needs an Axiom subscription, a valid OpenRouter API key, or a configured Hybrid Local endpoint in Settings.";
+                : "Cloud mode needs a Yardcat subscription, a valid OpenRouter API key, or a configured Hybrid Local endpoint in Settings.";
 
         public Action<int, int>? OnTokenUsageRecorded { get; set; }
 
@@ -177,7 +177,8 @@ namespace Malx_AI.Agent
                 return;
             }
 
-            bool hasCurrentGoalMessage = _messages.Any(m => m.Role == "user" && string.Equals(m.Text, goal, StringComparison.Ordinal));
+            // The seeded turns do not count: "continue" or "try again" may repeat an earlier request word for word.
+            bool hasCurrentGoalMessage = _messages.Skip(_seedMessageCount).Any(m => m.Role == "user" && string.Equals(m.Text, goal, StringComparison.Ordinal));
             if (!hasCurrentGoalMessage)
             {
                 // Append any pre-existing seed exchanges before the current user request so the
@@ -235,7 +236,7 @@ namespace Malx_AI.Agent
                 }
 
                 _messages.Add(new OpenRouterMessage("user",
-                    "[Axiom] Earlier step (compacted): you ran " + exchange.Call.DescribeForModel(200) + "\nResult: " + exchange.Observation,
+                    "[Yardcat] Earlier step (compacted): you ran " + exchange.Call.DescribeForModel(200) + "\nResult: " + exchange.Observation,
                     PreserveFullText: true));
             }
 
@@ -267,7 +268,7 @@ namespace Malx_AI.Agent
                     _systemPrompt,
                     thinkingEnabled: _thinkingEnabled,
                     modelId: _modelId,
-                    tools: AgentToolSchemas.All(),
+                    tools: [.. AgentToolSchemas.All(), .. ExtraTools],
                     cancellationToken: limit.Token,
                     maxTokensOverride: CheckpointMaxTokens,
                     allowModelFallback: false).ConfigureAwait(false);
@@ -448,7 +449,7 @@ namespace Malx_AI.Agent
                 return AgentModelReply.Answer(text) with { Reasoning = response.Reasoning };
             }
 
-            if (!AgentToolNames.IsKnown(toolCall.Name))
+            if (!AgentToolNames.IsKnown(toolCall.Name) && !ExtraTools.Any(tool => tool.Name == toolCall.Name))
             {
                 CloudToolReliability.Record(_modelId, toolCall.Name, CloudToolOutcome.UnknownTool);
                 return AgentModelReply.Malformed(
@@ -662,7 +663,7 @@ namespace Malx_AI.Agent
                         _systemPrompt,
                         thinkingEnabled: ThinkingForNextTurn,
                         modelId: _modelId,
-                        tools: AgentToolSchemas.All(),
+                        tools: [.. AgentToolSchemas.All(), .. ExtraTools],
                         onToken: OnText == null ? null : chunk => OnText(chunk),
                         cancellationToken: token,
                         maxTokensOverride: _service.IsCustomEndpointModel(_modelId) ? HybridLocalTurnMaxTokens : AgentTurnMaxTokens,
@@ -735,7 +736,7 @@ namespace Malx_AI.Agent
                     if (IsModelWithdrawnFailure(ex.Message))
                         throw new AgentFatalException(
                             "The cloud model for this Workplace is no longer offered by the provider, so the agent could not start. "
-                            + "Update Axiom, or switch Workplace to a local model, Hybrid Local or Axiom Cloud.", ex);
+                            + "Update Yardcat, or switch Workplace to a local model, Hybrid Local or Yardcat Cloud.", ex);
 
                     // Self-hosted servers (llama-server behind Ollama) reject a tool call that was
                     // cut off at the output limit with a 500 "invalid tool call arguments ...
@@ -780,6 +781,9 @@ namespace Malx_AI.Agent
 
         /// <summary>Streamed reply text, for a live view of the agent's final answer.</summary>
         public Action<string>? OnText { get; set; }
+
+        /// <summary>Tools offered after the built-in ones: those of the user's own servers.</summary>
+        public IReadOnlyList<OpenRouterToolDefinition> ExtraTools { get; set; } = [];
 
         /// <summary>(tool name, argument characters so far) while a tool call streams in.</summary>
         public Action<string, int>? OnToolCallProgress { get; set; }
@@ -885,7 +889,7 @@ namespace Malx_AI.Agent
                 // A message the user typed mid-run is theirs, not Axiom's: no "[Axiom]" prefix.
                 string text = string.Equals(exchange.Call.Tool, AgentSession.UserMessageTool, StringComparison.Ordinal)
                     ? exchange.Observation
-                    : "[Axiom] " + exchange.Observation;
+                    : "[Yardcat] " + exchange.Observation;
                 _messages.Add(new OpenRouterMessage("user", text, PreserveFullText: true));
                 return;
             }

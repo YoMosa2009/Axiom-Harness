@@ -1,0 +1,242 @@
+name: Mac test
+# Started by hand only. Builds the Mac app and tries it on one of GitHub's Macs, or, with a version, tries a
+# published version as a visitor would. Publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit to test
+        required: true
+        type: string
+      version:
+        description: Published version to download and start instead (1.18.0.5)
+        type: string
+      next:
+        description: Published version it should then update itself to
+        type: string
+      trial:
+        description: The run number of a trial release; next is then taken from its files
+        type: string
+      system:
+        description: mac, or linux to run linux-test.yml instead, or windows for the Windows tests, or models for the tests with real models, or measure, or mcp for real tool servers, or release-trial for release.yml without publishing, or update-windows to update a published version to a trial release
+        type: string
+        default: mac
+      only:
+        description: With linux, only the parts whose name holds one of these words (kde fedora). With mac, a list such as ["sandbox", "app"]. With windows, classes of the shared tests, then "|", then a filter for the others
+        type: string
+permissions:
+  contents: read
+  actions: read # For the files of a trial release.
+jobs:
+  linux:
+    if: inputs.system == 'linux'
+    uses: ./.github/workflows/linux-test.yml
+    with:
+      ref: ${{ inputs.ref }}
+      only: ${{ inputs.only }}
+      version: ${{ inputs.version }}
+      next: ${{ inputs.next }}
+      trial: ${{ inputs.trial }}
+  servers:
+    if: inputs.system == 'mcp'
+    uses: ./.github/workflows/mcp-test.yml
+    with:
+      ref: ${{ inputs.ref }}
+  # The published version becomes the one that a trial release has built.
+  update-windows:
+    if: inputs.system == 'update-windows'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [full, delta, setup, installed]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: ${{ runner.temp }}/new
+          run-id: ${{ inputs.trial }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.version }}
+          TO: ${{ inputs.next }}
+        run: |
+          $new = Join-Path $env:RUNNER_TEMP 'found'; New-Item -ItemType Directory $new | Out-Null
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'new') -Recurse -File | Move-Item -Destination $new
+          Get-ChildItem $new | ForEach-Object { "$($_.Name) $($_.Length)" }
+          gh release download "v$env:FROM" --repo YoMosa2009/Axiom-Harness --dir "$env:RUNNER_TEMP/old" --pattern '*win-x64*'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./scripts/release/update-test/test.ps1 -Kind '${{ matrix.kind }}' -Old "$env:RUNNER_TEMP/old" -New $new -From $env:FROM -To $env:TO
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-update-${{ matrix.kind }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+  windows:
+    if: inputs.system == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Malx_AI.Tests, Axiom.Core.Tests, Malx_AI]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The same Python as the app brings, where the app puts it: without it the tests of its lock are skipped.
+      - if: matrix.project == 'Axiom.Core.Tests'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'python.zip'
+          Invoke-WebRequest https://www.python.org/ftp/python/3.13.0/python-3.13.0-embed-amd64.zip -OutFile $zip -MaximumRetryCount 4 -RetryIntervalSec 10
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '01C32D0737432240ADCF0BBC1D32327F0976D3A1E1427774BC8FEBC8F1C03111') { throw 'Another file than expected.' }
+          $to = Join-Path $env:LOCALAPPDATA 'python-3.13.0-embed-amd64'
+          Expand-Archive $zip $to
+          Remove-Item (Join-Path $to 'python313._pth') # As the app's setup does.
+      # The shared tests are a program of their own.
+      - shell: bash
+        run: |
+          mkdir -p results
+          classes=(); filter=()
+          if [ -n "$ONLY" ]; then
+            for name in ${ONLY%%|*}; do classes+=(-class "Axiom.Core.Tests.$name"); done
+            case $ONLY in *"|"*) filter=(--filter "${ONLY#*|}") ;; esac
+            [ "$PROJECT" = Malx_AI.Tests ] && [ ${#filter[@]} = 0 ] && { echo "not asked for"; exit 0; }
+            [ "$PROJECT" = Axiom.Core.Tests ] && [ ${#classes[@]} = 0 ] && { echo "not asked for"; exit 0; }
+          fi
+          if [ "$PROJECT" = Malx_AI ]; then dotnet build Malx_AI/Malx_AI.csproj -c Debug -v q --nologo
+          elif [ "$PROJECT" = Malx_AI.Tests ]; then dotnet test Malx_AI.Tests/Malx_AI.Tests.csproj "${filter[@]}" --results-directory results --logger trx
+          else
+            dotnet build Axiom.Core.Tests -v q --nologo
+            Axiom.Core.Tests/bin/Debug/net10.0/Axiom.Core.Tests.exe "${classes[@]}" > results/core-tests.txt 2>&1 || code=$?
+            grep -A8 '\[FAIL\]' results/core-tests.txt || true
+            [ ${#classes[@]} = 0 ] || grep -A1 '\[SKIP\]' results/core-tests.txt || true # Asked for by name, so a skipped test matters.
+            tail -1 results/core-tests.txt
+            exit ${code:-0}
+          fi
+        env:
+          PROJECT: ${{ matrix.project }}
+          ONLY: ${{ inputs.only }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-${{ matrix.project }}
+          path: results
+          retention-days: 3
+  # Real, freely licensed models from Hugging Face, each checked against its hash.
+  models:
+    if: inputs.system == 'models' || inputs.system == 'measure'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.system == 'measure' && 170 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.system == 'measure' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-latest", "macos-15"]') }}
+        model: ${{ fromJSON(inputs.system == 'measure' && '["0.8B", "2B"]' || '["0.8B"]') }}
+    env:
+      ONLY: ${{ inputs.only }}
+      MODEL: ${{ matrix.model }}
+      SYSTEM: ${{ inputs.system }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: |
+          mkdir -p models && cd models
+          get() {
+            curl -sSfL --retry 3 -o "$1" "$2"
+            { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | grep -q "^$3" || { echo "wrong hash: $1"; exit 1; }
+          }
+          if [ "$MODEL" = 2B ]; then get Qwen3.5-2B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223
+          else get Qwen3.5-0.8B-Q4_0.gguf https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q4_0.gguf 57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf; fi
+          if [ "$SYSTEM" = models ]; then
+            get inferyard-tiny-gemma4-q8_0.gguf https://huggingface.co/evolocal/inferyard-tiny-gemma4-GGUF/resolve/ea4660b36f82de202dbd790523a20134520d8cfd/inferyard-tiny-gemma4-q8_0.gguf 4b52b78413afd1a718dcbaa4d78c9757eb1ad49c8ff249e12134658a721fb3ac
+            get tiny-random-gemma-4-moe-BF16.gguf https://huggingface.co/Bingsu/tiny-random-gemma-4-moe/resolve/08a8b497de0040f095c9adda6058c21a201fc2b5/tiny-random-gemma-4-moe-BF16.gguf b31f4b6f670440d4384f0bfbacf4d0e9b62a9a5a5c553e0c9e40dd9807b291d7
+          fi
+          ls -l
+      - run: dotnet build Axiom.Core.Tests -v q --nologo
+      - name: Processor
+        if: inputs.system == 'models'
+        run: |
+          code=0; export AXIOM_ENGINE_MODELS="$PWD/models"
+          # As in linux-test.yml: the agent's sandbox needs user namespaces, which this Ubuntu keeps from unknown programs.
+          case "$RUNNER_OS" in Linux) sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0;; esac
+          run() { dotnet Axiom.Core.Tests/bin/Debug/net10.0/Axiom.Core.Tests.dll "$@" -showliveoutput; }
+          classes=(); for name in ${ONLY:-LocalEngineTests LocalMemoryTests LocalModelTests LocalChatTests LocalVisionTests WorkplaceTests SpeechTests GraphicsCardsTests}; do classes+=(-class "Axiom.Core.Tests.$name"); done
+          run "${classes[@]}" > processor.txt 2>&1 || code=$?
+          grep -aE -A8 '\[FAIL\]' processor.txt || true; grep -aE 'gguf: \[|Total:' processor.txt; exit $code
+      - name: The Vulkan engine, drawing on the processor
+        if: inputs.system == 'models' && startsWith(matrix.os, 'ubuntu') && !cancelled()
+        run: |
+          sudo apt-get install -y -q --no-install-recommends mesa-vulkan-drivers libvulkan1 > /dev/null
+          code=0; export AXIOM_ENGINE_MODELS="$PWD/models" AXIOM_SOFTWARE_CARD=1 GGML_VK_VISIBLE_DEVICES=0
+          Axiom.Core.Tests/bin/Debug/net10.0/Axiom.Core.Tests --axiom-graphics || true
+          classes=(); for name in GraphicsCardsTests LocalEngineTests LocalMemoryTests LocalModelTests; do classes+=(-class "Axiom.Core.Tests.$name"); done
+          # The program itself, not "dotnet …dll": the card check starts the program that is running once more.
+          Axiom.Core.Tests/bin/Debug/net10.0/Axiom.Core.Tests "${classes[@]}" -showliveoutput > vulkan.txt 2>&1 || code=$?
+          grep -aE -A8 '\[FAIL\]' vulkan.txt || true; grep -aE 'layers: \[|gguf: \[|Total:' vulkan.txt; tail -5 vulkan.txt; exit $code
+      - name: Measure
+        if: inputs.system == 'measure'
+        run: |
+          export AXIOM_MEASURE="$(ls "$PWD"/models/*.gguf)"
+          dotnet Axiom.Core.Tests/bin/Debug/net10.0/Axiom.Core.Tests.dll -class Axiom.Core.Tests.SmallModelMeasure -showliveoutput 2>&1 | grep -aE 'MEASURE|SAMPLE|FAIL|Total:|rror'
+  mac:
+    if: inputs.system == 'mac'
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(startsWith(inputs.only, '[') && inputs.only || inputs.version != '' && '["release"]' || '["sandbox", "tests", "app", "details", "cloud", "install", "download", "look"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        if: inputs.version == '' || contains(inputs.only, 'signin')
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        if: inputs.trial != ''
+        with:
+          name: release-mac
+          path: .out/trial
+          run-id: ${{ inputs.trial }}
+          github-token: ${{ github.token }}
+      - run: |
+          if [ "$PART" = release ]; then sh scripts/limac/release-test.sh "$RUNNER_TEMP/results" "$VERSION" "$NEXT"
+          else sh scripts/limac/mac-test.sh "$RUNNER_TEMP/results" "$PART"; fi
+        env:
+          PART: ${{ matrix.part }}
+          VERSION: ${{ inputs.version }}
+          NEXT: ${{ inputs.next }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-test-${{ matrix.part }}
+          path: ${{ runner.temp }}/results
+          retention-days: 3

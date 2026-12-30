@@ -37,11 +37,13 @@ namespace Malx_AI
         // App.xaml.cs's OnStartup.
         internal const string SilentRestartArgument = "--axiom-silent-restart";
         internal const string UpdateManifestFileName = "AXIOM_UPDATE_MANIFEST.txt";
-        // V1.12 renamed the app to "Axiom Harness.exe". Packages still carry Malx_AI.exe (the same
-        // launcher) because V1.11 and earlier only accept a ZIP with Malx_AI.exe and restart it,
-        // and old shortcuts point at it. Keep shipping both names.
-        internal const string MainExecutableFileName = "Axiom Harness.exe";
-        internal const string LegacyExecutableFileName = "Malx_AI.exe";
+        // The app was Malx_AI.exe, then "Axiom Harness.exe" (V1.12), now Yardcat.exe. Packages still
+        // carry the older names (the same launcher): V1.11 and earlier only accept a ZIP with
+        // Malx_AI.exe and restart it, V1.12 to V1.18 need exactly one "Axiom Harness.exe", and old
+        // shortcuts point at both. Keep shipping all three.
+        internal const string MainExecutableFileName = "Yardcat.exe";
+        /// <summary>Newest first.</summary>
+        internal static readonly string[] OlderExecutableFileNames = ["Axiom Harness.exe", "Malx_AI.exe"];
         private const int MaximumArchiveEntries = 75000;
         private const long MaximumExpandedBytes = 12L * 1024 * 1024 * 1024;
         private static readonly TimeSpan GracefulProcessExitTimeout = TimeSpan.FromSeconds(20);
@@ -178,7 +180,7 @@ namespace Malx_AI
                 startInfo.Verb = "runas";
 
             return Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Windows could not start the Axiom update helper.");
+                ?? throw new InvalidOperationException("Windows could not start the Yardcat update helper.");
         }
 
         internal static UpdateApplyResult ApplyUpdateAndRestart(string[] arguments)
@@ -190,7 +192,7 @@ namespace Malx_AI
                     || !int.TryParse(pidText, out int waitPid)
                     || waitPid <= 0)
                 {
-                    throw new InvalidOperationException("The update helper did not receive a valid Axiom process id.");
+                    throw new InvalidOperationException("The update helper did not receive a valid Yardcat process id.");
                 }
 
                 string source = RequireArgument(values, "--source");
@@ -283,7 +285,7 @@ namespace Malx_AI
             DeleteChildDirectories(UpdateStoragePaths.Downloads);
         }
 
-        private static void ExtractArchiveSafely(string zipPath, string extractRoot, CancellationToken token)
+        internal static void ExtractArchiveSafely(string zipPath, string extractRoot, CancellationToken token)
         {
             using ZipArchive archive = ZipFile.OpenRead(zipPath);
             if (archive.Entries.Count == 0 || archive.Entries.Count > MaximumArchiveEntries)
@@ -300,7 +302,7 @@ namespace Malx_AI
 
                 expandedBytes = checked(expandedBytes + Math.Max(0, entry.Length));
                 if (expandedBytes > MaximumExpandedBytes)
-                    throw new InvalidDataException("The expanded update exceeds Axiom's 12 GB safety limit.");
+                    throw new InvalidDataException("The expanded update exceeds Yardcat's 12 GB safety limit.");
 
                 if (!UpdatePackageSafety.TryResolvePathUnderRoot(
                         extractRoot,
@@ -337,7 +339,7 @@ namespace Malx_AI
             string manifestPath = Path.Combine(payloadRoot, UpdateManifestFileName);
             IReadOnlySet<string> manifest = UpdatePackageSafety.ParseManifest(File.ReadAllText(manifestPath, Encoding.UTF8));
             if (!manifest.Contains(MainExecutableFileName) || !manifest.Contains(UpdateManifestFileName))
-                throw new InvalidDataException("The update manifest does not identify the Axiom executable and manifest.");
+                throw new InvalidDataException("The update manifest does not identify the Yardcat executable and manifest.");
 
             var actualFiles = Directory
                 .EnumerateFiles(payloadRoot, "*", SearchOption.AllDirectories)
@@ -440,7 +442,7 @@ namespace Malx_AI
                     TryDeleteFile(transition.BackupPath);
 
                 WriteUpdateLog(
-                    $"Updated Axiom to {FileVersionInfo.GetVersionInfo(InstalledExecutablePath(targetRoot)).ProductVersion} " +
+                    $"Updated Yardcat to {FileVersionInfo.GetVersionInfo(InstalledExecutablePath(targetRoot)).ProductVersion} " +
                     $"({transitions.Count} file(s) replaced, {skippedUnchanged} already up to date).");
             }
             catch
@@ -480,7 +482,7 @@ namespace Malx_AI
                 || !File.Exists(Path.Combine(fullRoot, MainExecutableFileName))
                 || !File.Exists(Path.Combine(fullRoot, UpdateManifestFileName)))
             {
-                throw new InvalidDataException("The staged Axiom package is incomplete.");
+                throw new InvalidDataException("The staged Yardcat package is incomplete.");
             }
         }
 
@@ -493,7 +495,7 @@ namespace Malx_AI
                 || !Directory.Exists(fullRoot)
                 || !File.Exists(InstalledExecutablePath(fullRoot)))
             {
-                throw new InvalidOperationException("Axiom could not verify its installation folder, so the update was not applied.");
+                throw new InvalidOperationException("Yardcat could not verify its installation folder, so the update was not applied.");
             }
         }
 
@@ -506,8 +508,8 @@ namespace Malx_AI
             try
             {
                 using Process process = Process.GetProcessById(processId);
-                // The running copy may have been started through the legacy name (an old shortcut,
-                // or a V1.11 updater that restarts Malx_AI.exe).
+                // The running copy may have been started through an older name (an old shortcut,
+                // or an older updater that restarts the name it knows).
                 expectedExecutable = Path.Combine(Path.GetFullPath(targetDirectory), ExecutableFileNameForProcess(process.ProcessName));
                 UpdateProcessGuard.WaitForExitOrTerminate(
                     process,
@@ -529,23 +531,21 @@ namespace Malx_AI
             // about the one process id this run was launched to wait for -- sweep for and
             // terminate any OTHER process actually running the installed executable so a backlog
             // of earlier failures can never permanently block every later update attempt.
-            foreach (string name in new[] { MainExecutableFileName, LegacyExecutableFileName })
+            foreach (string name in OlderExecutableFileNames.Prepend(MainExecutableFileName))
                 TerminateOtherInstancesAtPath(
                     Path.Combine(Path.GetFullPath(targetDirectory), name), processId, Path.GetFileNameWithoutExtension(name));
         }
 
-        /// <summary>The executable to start in an install folder: the current name, else the legacy one.</summary>
+        /// <summary>The executable to start in an install folder: the newest name that is there.</summary>
         internal static string InstalledExecutablePath(string installRoot)
         {
             string main = Path.Combine(installRoot, MainExecutableFileName);
-            string legacy = Path.Combine(installRoot, LegacyExecutableFileName);
-            return File.Exists(main) || !File.Exists(legacy) ? main : legacy;
+            return OlderExecutableFileNames.Select(name => Path.Combine(installRoot, name)).Prepend(main).FirstOrDefault(File.Exists) ?? main;
         }
 
         internal static string ExecutableFileNameForProcess(string processName)
-            => string.Equals(processName, Path.GetFileNameWithoutExtension(LegacyExecutableFileName), StringComparison.OrdinalIgnoreCase)
-                ? LegacyExecutableFileName
-                : MainExecutableFileName;
+            => OlderExecutableFileNames.FirstOrDefault(name => string.Equals(processName, Path.GetFileNameWithoutExtension(name), StringComparison.OrdinalIgnoreCase))
+                ?? MainExecutableFileName;
 
         // processName is a parameter (rather than always deriving it from MainExecutableFileName)
         // specifically so UpdateApplyServiceTests can point this at a short-lived non-Axiom
@@ -595,7 +595,7 @@ namespace Malx_AI
 
                     try
                     {
-                        WriteUpdateLog($"Terminating leftover Axiom instance (PID {candidate.Id}) still running the installed executable.");
+                        WriteUpdateLog($"Terminating leftover Yardcat instance (PID {candidate.Id}) still running the installed executable.");
                         candidate.Kill(entireProcessTree: true);
                         candidate.WaitForExit((int)ForcedProcessExitTimeout.TotalMilliseconds);
                     }

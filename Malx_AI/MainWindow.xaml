@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:Malx_AI"
         xmlns:controls="clr-namespace:Malx_AI.Controls"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Axiom - Chat" FontFamily="{DynamicResource AppUiFont}" Height="900" Width="1600" MinWidth="1040" MinHeight="640" WindowStartupLocation="CenterScreen"
+        Title="Yardcat - Chat" FontFamily="{DynamicResource AppUiFont}" Height="900" Width="1600" MinWidth="1040" MinHeight="640" WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/Assets/AxiomLogo.ico"
         AllowsTransparency="False" Background="{DynamicResource NotebookBackgroundBrush}" Foreground="{DynamicResource NotebookTextBrush}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
@@ -476,7 +476,7 @@
         </Style>
 
         <!-- Composer tool toggle (Web). Matches the flat Skills/Plugins buttons when off and takes a
-             gold tint when on, instead of dimming the whole control so its label greys out. -->
+             accent tint when on, instead of dimming the whole control so its label greys out. -->
         <Style x:Key="ChatComposerToggleStyle" TargetType="ToggleButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource AxiomFocusVisual}"/>
             <Setter Property="Height" Value="30"/>
@@ -552,7 +552,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#332F2B"/>
+                                <Setter Property="Background" Value="#2B2C2B"/>
                                 <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource AccentBrightBrush}"/>
                             </Trigger>
@@ -588,10 +588,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#C79F52"/>
+                                <Setter Property="Background" Value="#7FD05E"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="#A8823F"/>
+                                <Setter Property="Background" Value="#5DAE3D"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}"/>
@@ -635,7 +635,7 @@
                                 <Setter Property="Foreground" Value="{DynamicResource NotebookTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="#3A3328"/>
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#2A3228"/>
                                 <Setter Property="Foreground" Value="{DynamicResource AccentBrightBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
@@ -980,6 +980,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Border HorizontalAlignment="Left" VerticalAlignment="Center" Padding="2"
                                 CornerRadius="8" Background="{DynamicResource NotebookSurfaceBrush}">
@@ -1007,6 +1008,11 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
                                 <Path.RenderTransform><ScaleTransform ScaleX="1"/></Path.RenderTransform>
                             </Path>
+                        </Button>
+                        <Button x:Name="CatButton" Grid.Column="2" Width="26" Height="26" Margin="4,0,0,0" Padding="0"
+                                Click="CatButton_Click" Style="{StaticResource SubtleButtonStyle}"
+                                Background="Transparent" BorderBrush="Transparent">
+                            <local:CatFace x:Name="TitleBarCat" Width="22" Height="22"/>
                         </Button>
                     </Grid>
 
@@ -1240,7 +1246,7 @@
                                         <TextBlock Text="&#x25C7;" FontSize="23" Foreground="{DynamicResource PrimaryAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <TextBlock Text="Project Canvas is ready" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="Add @ProjectCanvas to a prompt. Axiom will render the completed HTML, SVG, interactive JavaScript, chart, or document here." FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="16"/>
+                                    <TextBlock Text="Add @ProjectCanvas to a prompt. Yardcat will render the completed HTML, SVG, interactive JavaScript, chart, or document here." FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="16"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1324,7 +1330,7 @@
                                      Local, Cloud and Hybrid Local, and in the Workplace header. -->
                                 <DockPanel x:Name="GenerationStatsRow" Grid.Row="4" LastChildFill="False" Margin="0,7,0,0"
                                            Visibility="Collapsed" Background="Transparent" ToolTipService.InitialShowDelay="250">
-                                    <TextBlock x:Name="GenerationStatsTitle" Text="Last reply" DockPanel.Dock="Left" FontSize="10" FontWeight="SemiBold"
+                                    <TextBlock x:Name="GenerationStatsTitle" Text="Last reply" DockPanel.Dock="Left" Margin="0,0,6,0" FontSize="10" FontWeight="SemiBold"
                                                Foreground="{DynamicResource DarkSecondaryBrush}" FontFamily="{DynamicResource AppUiFont}"/>
                                     <TextBlock x:Name="GenerationStatsLabel" Text="" DockPanel.Dock="Right" FontSize="10"
                                                Foreground="{DynamicResource MutedTextBrush}" FontFamily="{DynamicResource AppUiFont}" TextTrimming="CharacterEllipsis"/>
@@ -1513,7 +1519,7 @@
                                                                         FontSize="13"
                                                                         FontWeight="SemiBold"
                                                                         BaseColor="#71717A"
-                                                                        HighlightColor="#EDE8E3"
+                                                                        HighlightColor="#ECEDEA"
                                                                         ShimmerDurationSeconds="2"
                                                                         TextTrimming="CharacterEllipsis"
                                                                         Visibility="Collapsed"/>
@@ -1559,7 +1565,7 @@
                                                 <local:RenderedMessageView x:Name="RenderedBubble"
                                                                            ContextMenuOpening="ReplyText_ContextMenuOpening"
                                                                            Background="Transparent"
-                                                                           RawText="{Binding RichRenderContent, Mode=OneWay}"
+                                                                           RawText="{Binding RichProseContent, Mode=OneWay}"
                                                                             PlainText="{Binding DisplayFormattedContent, Mode=OneWay}"
                                                                            IsHtmlRenderingEnabled="False"
                                                                            HorizontalAlignment="Stretch"
@@ -1639,8 +1645,7 @@
                                                      <Condition Binding="{Binding Role}" Value="assistant"/>
                                                      <Condition Binding="{Binding IsStreaming}" Value="False"/>
                                                     <Condition Binding="{Binding PreferPlainTextRendering}" Value="False"/>
-                                                    <Condition Binding="{Binding SupportsRichRendering}" Value="True"/>
-                                                    <Condition Binding="{Binding HasCodeBlocks}" Value="False"/>
+                                                    <Condition Binding="{Binding SupportsRichProse}" Value="True"/>
                                                 </MultiDataTrigger.Conditions>
                                                 <Setter TargetName="BubbleText" Property="Visibility" Value="Collapsed"/>
                                                 <Setter TargetName="RenderedBubble" Property="Visibility" Value="Visible"/>
@@ -1750,7 +1755,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                                         <TextBlock x:Name="AxiomCloudSuggestionHeadline"
-                                                   Text="Axiom Cloud · DeepSeek 4.1F-1017"
+                                                   Text="Yardcat Cloud · DeepSeek 4.1F-1017"
                                                    FontSize="12"
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource NotebookTextBrush}"/>
@@ -1763,7 +1768,7 @@
                                     </StackPanel>
                                     <Button x:Name="AxiomCloudSuggestionActionButton"
                                             Grid.Column="1"
-                                            Content="Explore Axiom Cloud"
+                                            Content="Explore Yardcat Cloud"
                                             Click="AxiomCloudSuggestionAction_Click"
                                             Height="28"
                                             Padding="12,0"
@@ -1840,7 +1845,7 @@
                                     </StackPanel>
 
                                     <Grid Grid.Row="1" MinHeight="42" MaxHeight="160">
-                                        <!-- Underlay: gold @MCP mentions (PrimaryAccent) while InputBox ink is transparent -->
+                                        <!-- Underlay: accent @MCP mentions (PrimaryAccent) while InputBox ink is transparent -->
                                         <TextBlock x:Name="InputBoxMentionOverlay"
                                                    VerticalAlignment="Top"
                                                    Padding="16,12,16,6"
@@ -1857,7 +1862,7 @@
                                               FontFamily="{DynamicResource AppUiFont}" FontSize="14" PreviewKeyDown="InputBox_KeyDown" TextChanged="InputBox_TextChanged" GotFocus="InputBox_GotFocus" LostFocus="InputBox_LostFocus"
                                              AcceptsReturn="True" TextWrapping="Wrap" MinHeight="42" MaxHeight="160"
                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                              SelectionBrush="#66B8924A" SelectionOpacity="1"/>
+                                              SelectionBrush="#666CC24A" SelectionOpacity="1"/>
                                         <TextBlock Text="Ask anything" Foreground="{DynamicResource MutedTextBrush}" FontFamily="{DynamicResource AppUiFont}" FontSize="14"
                                                    Margin="16,12,16,6" IsHitTestVisible="False" VerticalAlignment="Top">
                                             <TextBlock.Style>
@@ -1911,7 +1916,7 @@
                                                                         </Border>
                                                                         <ControlTemplate.Triggers>
                                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                                <Setter TargetName="Bd" Property="Background" Value="#2A2724"/>
+                                                                                <Setter TargetName="Bd" Property="Background" Value="#2B2C2B"/>
                                                                             </Trigger>
                                                                             <Trigger Property="IsSelected" Value="True">
                                                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
@@ -1959,7 +1964,7 @@
                                                 <Button Width="30" Height="30" Margin="0,0,2,0" Click="ImportChatDocument_Click" Style="{StaticResource ChatInputIconButtonStyle}" AutomationProperties.Name="Attach files" ToolTip="Attach files (documents, spreadsheets, presentations, e-books, code, images)">
                                                     <Path Width="13" Height="13" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M7,1 V13 M1,7 H13"/>
                                                 </Button>
-                                                <Button x:Name="SkillsButton" AutomationProperties.Name="Skills" Margin="0,0,2,0" Click="OpenSkills_Click" Style="{StaticResource ChatInputUtilityButtonStyle}" ToolTip="Attach reusable Skills to every Axiom model and mode">
+                                                <Button x:Name="SkillsButton" AutomationProperties.Name="Skills" Margin="0,0,2,0" Click="OpenSkills_Click" Style="{StaticResource ChatInputUtilityButtonStyle}" ToolTip="Attach reusable Skills to every Yardcat model and mode">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Path x:Name="SkillsButtonIcon" Width="13" Height="13" Margin="0,0,7,0" Stretch="Uniform"
                                                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -1971,7 +1976,7 @@
                                                         </Border>
                                                     </StackPanel>
                                                 </Button>
-                                                <Button x:Name="PluginsButton" AutomationProperties.Name="Plugins" Click="OpenPlugins_Click" Style="{StaticResource ChatInputUtilityButtonStyle}" ToolTip="Attach Axiom-native capability Plugins">
+                                                <Button x:Name="PluginsButton" AutomationProperties.Name="Plugins" Click="OpenPlugins_Click" Style="{StaticResource ChatInputUtilityButtonStyle}" ToolTip="Attach built-in capability Plugins">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Path x:Name="PluginsButtonIcon" Width="13" Height="13" Margin="0,0,7,0" Stretch="Uniform"
                                                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -2050,7 +2055,7 @@
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel>
                                                                 <TextBlock Text="Plugins" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}"/>
-                                                                <TextBlock x:Name="PluginsFlyoutSummaryText" Text="Capability packages built from Axiom's native tools" Margin="0,4,0,0" FontSize="11" Foreground="{DynamicResource DarkSecondaryBrush}"/>
+                                                                <TextBlock x:Name="PluginsFlyoutSummaryText" Text="Capability packages built from Yardcat's native tools" Margin="0,4,0,0" FontSize="11" Foreground="{DynamicResource DarkSecondaryBrush}"/>
                                                             </StackPanel>
                                                             <Button Grid.Column="1" Width="23" Height="23" Click="ClosePlugins_Click" Style="{StaticResource ChatInputIconButtonStyle}" ToolTip="Close">
                                                                 <TextBlock Text="×" FontSize="14" VerticalAlignment="Center"/>
@@ -2111,7 +2116,7 @@
                                                                 </Style>
                                                             </Border.Resources>
                                                             <StackPanel>
-                                                                <Button x:Name="AxiomManagedModelButton" Content="DeepSeek 4.1F-1017" Click="AxiomManagedModelButton_Click" Style="{StaticResource ChatModelMenuItemStyle}" ToolTip="Axiom subscription · DeepSeek V4.1 Flash 1017" Visibility="Collapsed"/>
+                                                                <Button x:Name="AxiomManagedModelButton" Content="DeepSeek 4.1F-1017" Click="AxiomManagedModelButton_Click" Style="{StaticResource ChatModelMenuItemStyle}" ToolTip="Yardcat subscription · DeepSeek V4.1 Flash 1017" Visibility="Collapsed"/>
                                                                 <Button x:Name="Edios15ModelButton" Content="Edios 1.5" Click="Edios15ModelButton_Click" Style="{StaticResource ChatModelMenuItemStyle}" ToolTip="Use Google Gemma 4 26B A4B (free, reads images)"/>
                                                                 <Button x:Name="Hepha25CoderModelButton" Content="Hepha 2.5 Coder" Click="Hepha25CoderModelButton_Click" Style="{StaticResource ChatModelMenuItemStyle}" ToolTip="Use NVIDIA Nemotron 3.5 Super VL (free, reads images)"/>
                                                                 <Button x:Name="DeepSeekV4F1017ModelButton" Content="DeepSeek 4.1F-1017 (your key)" Click="DeepSeekV4F1017ModelButton_Click" Style="{StaticResource ChatModelMenuItemStyle}" ToolTip="Your OpenRouter key · DeepSeek V4.1 Flash 1017"/>
@@ -2163,7 +2168,7 @@
                                             <Button x:Name="SendButton" Width="30" Height="30" Click="Send_Click" Style="{StaticResource ChatInputSendButtonStyle}" AutomationProperties.Name="Send message"
                                                     ToolTip="Press Enter to send and Shift+Enter for new line">
                                                 <!-- Thin stroked arrow: lighter than the old solid block glyph and legible
-                                                     against the gold fill at 30px. -->
+                                                     against the accent fill at 30px. -->
                                                 <Path Width="13" Height="13" Stretch="Uniform"
                                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                       StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
@@ -2187,7 +2192,7 @@
                 <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource NotebookBorderBrush}" Padding="32,20" Background="{DynamicResource NotebookSurfaceBrush}">
                     <StackPanel>
                         <TextBlock Text="Persona Memory" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}"/>
-                        <TextBlock Text="Tell Axiom about yourself and how you like replies. Chat and Workplace apply preferences like “no emojis,” “use hyphen bullets,” and “plain headings.” Notes are saved on this device."
+                        <TextBlock Text="Tell Yardcat about yourself and how you like replies. Chat and Workplace apply preferences like “no emojis,” “use hyphen bullets,” and “plain headings.” Notes are saved on this device."
                                    TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource DarkSecondaryBrush}" Margin="0,6,0,0"/>
                         <CheckBox IsChecked="{Binding ShareWithModel}" Margin="0,10,0,0" Foreground="{DynamicResource NotebookTextBrush}" FontSize="12"
                                   AutomationProperties.Name="Let Normal Chat use these notes">
@@ -2225,7 +2230,7 @@
 
         <!-- Global Settings Panel Overlay (spans entire client area so titlebar/sidebar buttons stay behind modal) -->
         <Border x:Name="SettingsPanel" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="2"
-                Panel.ZIndex="1000" Visibility="Collapsed" Background="#CC171615" Opacity="0"
+                Panel.ZIndex="1000" Visibility="Collapsed" Background="#CC161716" Opacity="0"
                 KeyboardNavigation.TabNavigation="Cycle" FocusManager.IsFocusScope="True">
             <Grid>
                 <Border x:Name="SettingsPanelCard" CornerRadius="16" MaxWidth="980" BorderThickness="1" BorderBrush="{DynamicResource NotebookBorderBrush}" Padding="24,18" Margin="28,26,28,26" Background="{DynamicResource NotebookSurfaceBrush}" Effect="{StaticResource SoftShadow}">
@@ -2314,6 +2319,21 @@
                                             <ComboBoxItem Content="GPU Accelerated"/>
                                         </ComboBox>
                                         <TextBlock x:Name="ProcessingRecommendationBlock" Text="Recommended: Detecting hardware..." FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" Margin="0,8,0,0"/>
+
+                                        <TextBlock Text="Model Memory" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,16,0,8"/>
+                                        <ComboBox x:Name="ModelMemoryCombo" SelectionChanged="ModelMemoryCombo_SelectionChanged" AutomationProperties.Name="Model Memory" Height="30" Width="320" HorizontalAlignment="Left" Style="{StaticResource DarkComboBoxStyle}">
+                                            <ComboBoxItem Content="Automatic (recommended)"/>
+                                            <ComboBoxItem Content="Keep part in normal memory"/>
+                                            <ComboBoxItem Content="Do not split a model"/>
+                                        </ComboBox>
+                                        <TextBlock x:Name="ModelMemoryNote" FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+                                        <TextBlock Text="Context Length When a Model Loads" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,16,0,8"/>
+                                        <ComboBox x:Name="LoadContextCombo" SelectionChanged="ModelMemoryCombo_SelectionChanged" AutomationProperties.Name="Context Length When a Model Loads" Height="30" Width="320" HorizontalAlignment="Left" Style="{StaticResource DarkComboBoxStyle}">
+                                            <ComboBoxItem Content="Automatic (recommended)"/>
+                                            <ComboBoxItem Content="Longest this computer can"/>
+                                        </ComboBox>
+                                        <TextBlock x:Name="LoadContextNote" FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                     </StackPanel>
                                 </Border>
 
@@ -2362,7 +2382,7 @@
                                                  <Button x:Name="CloudModeButton" Content="Cloud" Click="CloudModeButton_Click" Style="{StaticResource ModeSelectorPillButtonStyle}" ToolTip="Add an OpenRouter API key in Settings to enable cloud mode"/>
                                              </StackPanel>
                                          </Border>
-                                         <TextBlock Text="Local runs on-device. Hybrid Local sends compute to your own self-hosted inference server. Cloud uses your Axiom subscription or OpenRouter API key." FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                         <TextBlock Text="Local runs on-device. Hybrid Local sends compute to your own self-hosted inference server. Cloud uses your Yardcat subscription or OpenRouter API key." FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                      </StackPanel>
                                  </Border>
                                 </StackPanel>
@@ -2373,7 +2393,7 @@
                                 <Border Background="{DynamicResource NotebookBackgroundBrush}" BorderBrush="{DynamicResource PrimaryAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,16">
                                     <StackPanel>
                                         <DockPanel LastChildFill="False" Margin="0,0,0,6">
-                                            <TextBlock Text="Axiom Cloud" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Yardcat Cloud" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" DockPanel.Dock="Left" VerticalAlignment="Center"/>
                                             <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource PrimaryAccentBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" DockPanel.Dock="Left" VerticalAlignment="Center">
                                                 <TextBlock Text="DeepSeek 4.1F-1017 · $9/mo" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrightBrush}"/>
                                             </Border>
@@ -2382,7 +2402,7 @@
                                                    FontSize="11" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                         <TextBlock x:Name="AxiomAccountUnconfiguredNotice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
                                                    Foreground="{DynamicResource DarkSecondaryBrush}" Margin="0,0,0,8"
-                                                   Text="Axiom Cloud is unavailable in this build until a gateway is configured. Supported signed releases connect automatically."/>
+                                                   Text="Yardcat Cloud is unavailable in this build until a gateway is configured. Supported signed releases connect automatically."/>
 
                                         <StackPanel x:Name="AxiomAccountPanel" Visibility="Collapsed">
                                             <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
@@ -2401,7 +2421,7 @@
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBox x:Name="AxiomAccountEmailBox" Grid.Column="0" AutomationProperties.Name="Axiom account email"
+                                                    <TextBox x:Name="AxiomAccountEmailBox" Grid.Column="0" AutomationProperties.Name="Yardcat account email"
                                                              Height="32" Padding="8,6" Margin="0,0,8,0"
                                                              Background="{DynamicResource NotebookSurfaceBrush}"
                                                              Foreground="{DynamicResource NotebookTextBrush}" BorderBrush="{DynamicResource NotebookBorderBrush}"/>
@@ -2409,13 +2429,13 @@
                                                             Padding="12,0" Style="{StaticResource SubtleButtonStyle}"/>
                                                 </Grid>
                                                 <TextBlock Text="Email verification code" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" Margin="0,0,0,4"/>
-                                                <PasswordBox x:Name="AxiomAccountCodeBox" AutomationProperties.Name="Axiom email verification code"
+                                                <PasswordBox x:Name="AxiomAccountCodeBox" AutomationProperties.Name="Yardcat email verification code"
                                                              Height="32" Padding="8,6" Margin="0,0,0,8"
                                                              Background="{DynamicResource NotebookSurfaceBrush}"
                                                              Foreground="{DynamicResource NotebookTextBrush}" BorderBrush="{DynamicResource NotebookBorderBrush}"/>
                                                 <StackPanel x:Name="AxiomRecoveryKeyEntry" Visibility="Collapsed">
                                                     <TextBlock Text="Saved recovery key" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" Margin="0,0,0,4"/>
-                                                    <PasswordBox x:Name="AxiomRecoveryKeyBox" AutomationProperties.Name="Saved Axiom recovery key"
+                                                    <PasswordBox x:Name="AxiomRecoveryKeyBox" AutomationProperties.Name="Saved Yardcat recovery key"
                                                                  Height="32" Padding="8,6" Margin="0,0,0,8"
                                                                  Background="{DynamicResource NotebookSurfaceBrush}"
                                                                  Foreground="{DynamicResource NotebookTextBrush}" BorderBrush="{DynamicResource NotebookBorderBrush}"/>
@@ -2534,7 +2554,7 @@
                                         </StackPanel>
                                         <TextBlock Text="Active cloud model" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,14,0,6"/>
                                         <TextBlock x:Name="OpenRouterDetectedModelText" Text="Edios 1.5" FontSize="11" Foreground="{DynamicResource NotebookTextBrush}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="OpenRouterDetectedModelIdText" Text="General reasoning profile tuned for Axiom's tool pipeline." FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock x:Name="OpenRouterDetectedModelIdText" Text="General reasoning profile tuned for Yardcat's tool pipeline." FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </Border>
 
@@ -2756,6 +2776,7 @@
 
                                     <TextBlock Text="Active services" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" Margin="0,4,0,8"/>
                                     <StackPanel x:Name="McpConnectorsPanel"/>
+                                    <StackPanel x:Name="OwnServersPanel"/>
                                 </StackPanel>
 
                                 <!-- ═══ GENERAL ═══ -->
@@ -2840,17 +2861,17 @@
                                     <StackPanel>
                                         <TextBlock Text="Background &amp; system tray" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,0,0,8"/>
                                         <CheckBox x:Name="BackgroundExecutionToggle"
-                                                  Content="Allow Axiom to continue running after its window is closed"
+                                                  Content="Allow Yardcat to continue running after its window is closed"
                                                   IsChecked="False"
                                                   Checked="BackgroundExecutionToggle_Changed"
                                                   Unchecked="BackgroundExecutionToggle_Changed"
                                                   Foreground="{DynamicResource NotebookTextBrush}"
                                                   FontSize="11"/>
                                         <TextBlock x:Name="BackgroundExecutionStatusText"
-                                                   Text="Disabled. Closing Axiom fully stops the process."
+                                                   Text="Disabled. Closing Yardcat fully stops the process."
                                                    FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                                         <CheckBox x:Name="SystemTrayToggle"
-                                                  Content="Keep Axiom in the Windows system tray"
+                                                  Content="Keep Yardcat in the Windows system tray"
                                                   IsChecked="False"
                                                   IsEnabled="False"
                                                   Checked="SystemTrayToggle_Changed"
@@ -2865,6 +2886,20 @@
 
                                 <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource NotebookBorderBrush}" Padding="0,16,0,16">
                                     <StackPanel>
+                                        <TextBlock Text="The cat" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,0,0,8"/>
+                                        <CheckBox x:Name="CatWindowToggle"
+                                                  Content="Show the cat in its own small window, on top of other windows"
+                                                  Checked="CatWindowToggle_Changed"
+                                                  Unchecked="CatWindowToggle_Changed"
+                                                  Foreground="{DynamicResource NotebookTextBrush}"
+                                                  FontSize="11"/>
+                                        <TextBlock Text="It shows at a glance whether Yardcat is ready, working, needs you, is done, has put your files back, or is asleep. Clicking the cat at the top of the window opens and closes it too."
+                                                   FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource NotebookBorderBrush}" Padding="0,16,0,16">
+                                    <StackPanel>
                                         <TextBlock Text="Workplace notifications" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,0,0,8"/>
                                         <CheckBox x:Name="CouncilCompletionToastToggle"
                                                   Content="Notify me when a Workplace run finishes in the background"
@@ -2873,7 +2908,7 @@
                                                   Unchecked="CouncilCompletionToastToggle_Changed"
                                                   Foreground="{DynamicResource NotebookTextBrush}"
                                                   FontSize="11"/>
-                                        <TextBlock Text="Windows plays its notification sound when enabled. Click the notification to reopen Axiom."
+                                        <TextBlock Text="Windows plays its notification sound when enabled. Click the notification to reopen Yardcat."
                                                    FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
@@ -2893,7 +2928,7 @@
                                                   Checked="DiagnosticsToggle_Changed" Unchecked="DiagnosticsToggle_Changed"
                                                   Foreground="{DynamicResource NotebookTextBrush}" FontSize="11"
                                                   AutomationProperties.Name="Send anonymous error reports and usage counts"/>
-                                        <TextBlock Text="Helps fix crashes and errors. Sends the error type, where in Axiom it happened (with personal details removed), the app and Windows version, and counts such as which mode you chat in. Never your chats, files, notes, keys or account. Turning this off also deletes anything not yet sent."
+                                        <TextBlock Text="Helps fix crashes and errors. Sends the error type, where in Yardcat it happened (with personal details removed), the app and Windows version, and counts such as which mode you chat in. Never your chats, files, notes, keys or account. Turning this off also deletes anything not yet sent."
                                                    FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
@@ -2901,10 +2936,10 @@
                                 <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource NotebookBorderBrush}" Padding="0,16,0,0" Margin="0,8,0,0">
                                     <StackPanel>
                                         <TextBlock Text="Application updates" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,0,0,6"/>
-                                        <TextBlock Text="Axiom checks the official YoMosa2009/Axiom-Harness GitHub releases. New ZIP releases can be downloaded, verified, installed, and restarted from inside the app."
+                                        <TextBlock Text="Yardcat checks the official YoMosa2009/Axiom-Harness GitHub releases. New ZIP releases can be downloaded, verified, installed, and restarted from inside the app."
                                                    FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                         <TextBlock x:Name="UpdateCheckStatusText"
-                                                   Text="Axiom will check GitHub shortly."
+                                                   Text="Yardcat will check GitHub shortly."
                                                    FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                         <Button x:Name="CheckForUpdatesButton"
                                                 Content="Check for updates"
@@ -2945,7 +2980,7 @@
                                                     MinWidth="180"
                                                     HorizontalAlignment="Left"
                                                     Style="{StaticResource SubtleButtonStyle}"
-                                                    ToolTip="Deletes chats, Workplace sessions, settings, connectors, API keys, and caches for this app profile only. Restart Axiom afterward."/>
+                                                    ToolTip="Deletes chats, Workplace sessions, settings, connectors, API keys, and caches for this app profile only. Restart Yardcat afterward."/>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -3065,7 +3100,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="Usage" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource NotebookTextBrush}" FontFamily="{DynamicResource AppUiFont}"/>
-                                            <TextBlock Text="DeepSeek 4.1F-1017 · Axiom subscription" FontSize="11" Foreground="{DynamicResource DarkSecondaryBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,3,0,0"/>
+                                            <TextBlock Text="DeepSeek 4.1F-1017 · Yardcat subscription" FontSize="11" Foreground="{DynamicResource DarkSecondaryBrush}" FontFamily="{DynamicResource AppUiFont}" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <Button x:Name="RefreshAxiomUsageButton"
                                                 Grid.Column="1"
@@ -3096,7 +3131,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="AxiomUsageNoticeText"
-                                                       Text="Sign in to your Axiom account in Settings → Cloud AI to view DeepSeek 4.1F-1017 usage."
+                                                       Text="Sign in to your Yardcat account in Settings → Cloud AI to view DeepSeek 4.1F-1017 usage."
                                                        FontSize="12"
                                                        Foreground="{DynamicResource DarkSecondaryBrush}"
                                                        TextWrapping="Wrap"
@@ -3211,7 +3246,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="AppVersionLabel" Text="Version 1.18.0" FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" FontFamily="{DynamicResource AppUiFont}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                    <TextBlock x:Name="AppVersionLabel" Text="Version 1.19.0" FontSize="10" Foreground="{DynamicResource DarkSecondaryBrush}" FontFamily="{DynamicResource AppUiFont}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                                     <Button Grid.Column="1" Content="Done" Click="Settings_Click" Height="32" Style="{StaticResource PremiumButtonStyle}" FontSize="12" HorizontalAlignment="Right" MinWidth="96" Padding="18,0"/>
                                 </Grid>
                             </Border>

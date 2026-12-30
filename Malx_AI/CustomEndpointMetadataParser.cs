@@ -10,7 +10,8 @@ namespace Malx_AI
         bool? SupportsImageInput,
         string? MatchedModelId,
         bool SupportsReasoningEffort = false,
-        bool ThinkingSwitchable = false);
+        bool ThinkingSwitchable = false,
+        long? ParameterCount = null);
 
     internal static class CustomEndpointMetadataParser
     {
@@ -75,7 +76,43 @@ namespace Malx_AI
             bool switchable = NativeReasoning.FromChatTemplate(ReadChatTemplate(root)).Switchable
                 || (matchedModel is JsonElement m && NativeReasoning.FromChatTemplate(ReadChatTemplate(m)).Switchable);
 
-            return new CustomEndpointMetadata(context, vision, matchedId, reasoningEffort, switchable);
+            // Ollama's model card describes the one model asked for; in a list, only that model's own entry counts.
+            long? parameters = ReadParameterCount(root);
+            if (matchedModel is JsonElement entry && (ModelIdsMatch(ReadModelId(entry), requestedModelId) || IsOnlyCatalogEntry(root)))
+                parameters ??= ReadParameterCount(entry);
+
+            return new CustomEndpointMetadata(context, vision, matchedId, reasoningEffort, switchable, parameters);
+        }
+
+        private static bool IsOnlyCatalogEntry(JsonElement root) =>
+            TryGetArray(root, "data", out JsonElement data) && data.GetArrayLength() == 1;
+
+        /// <summary>llama.cpp: meta.n_params. Ollama: model_info "general.parameter_count" or details.parameter_size ("7.6B").</summary>
+        private static long? ReadParameterCount(JsonElement element)
+        {
+            if (element.ValueKind != JsonValueKind.Object)
+                return null;
+
+            if (Number(element, "meta", "n_params") is long served)
+                return served;
+            if (Number(element, "model_info", "general.parameter_count") is long counted)
+                return counted;
+
+            if (element.TryGetProperty("details", out JsonElement details) && details.ValueKind == JsonValueKind.Object
+                && details.TryGetProperty("parameter_size", out JsonElement size) && size.ValueKind == JsonValueKind.String)
+            {
+                string text = size.GetString()!.Trim();
+                double unit = text.EndsWith('B') ? 1e9 : text.EndsWith('M') ? 1e6 : 0;
+                if (unit > 0 && double.TryParse(text[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value > 0)
+                    return (long)Math.Round(value * unit);
+            }
+
+            return null;
+
+            static long? Number(JsonElement element, string parent, string name) =>
+                element.TryGetProperty(parent, out JsonElement holder) && holder.ValueKind == JsonValueKind.Object
+                && holder.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt64(out long number) && number > 0 ? number : null;
         }
 
         private static string? ReadChatTemplate(JsonElement element)

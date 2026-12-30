@@ -1141,7 +1141,7 @@ namespace Malx_AI.ComputerUse
                         if (!accepted)
                         {
                             return "[ACTION NOT SENT] Windows refused the mouse input for this drag. The target application may be running as administrator, "
-                                + "which blocks input from Axiom. Report this as blocked rather than repeating the drag.";
+                                + "which blocks input from Yardcat. Report this as blocked rather than repeating the drag.";
                         }
 
                         await Task.Delay(220, token).ConfigureAwait(true);

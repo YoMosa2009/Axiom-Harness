@@ -42,17 +42,17 @@ namespace Malx_AI
         private static readonly ModelDownloadRecommendation[] Recommendations =
         [
             CreateRecommendation(
-                "Axiom Qwen3-0.6B",
-                "Qwen3-0.6B-Q4_0.gguf",
-                "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/a41486f827d17edd055fe6b3b0ba3f8d427c0519/Qwen3-0.6B-Q4_0.gguf?download=true",
-                428970080,
-                "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"),
+                "Yardcat Qwen3.5-0.8B",
+                "Qwen3.5-0.8B-Q4_0.gguf",
+                "https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q4_0.gguf?download=true",
+                563036064,
+                "57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf"),
             CreateRecommendation(
-                "Axiom Qwen3-1.7B",
-                "Qwen3-1.7B-Q4_K_M.gguf",
-                "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf?download=true",
-                1282439264,
-                "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"),
+                "Yardcat Qwen3.5-2B",
+                "Qwen3.5-2B-Q4_K_M.gguf",
+                "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf?download=true",
+                1280835840,
+                "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"),
             CreateRecommendation(
                 ModelInferenceProfiles.DefaultQwen3DisplayName,
                 ModelInferenceProfiles.DefaultQwen3FileName,
@@ -60,7 +60,35 @@ namespace Malx_AI
                 ModelInferenceProfiles.DefaultQwen3FileSizeBytes,
                 ModelInferenceProfiles.DefaultQwen3Sha256),
             CreateRecommendation(
-                "Axiom Qwen3-8B",
+                "Yardcat Qwen3.5-9B",
+                "Qwen3.5-9B-Q4_K_M.gguf",
+                "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf?download=true",
+                5680522464,
+                "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8")
+        ];
+        /// <summary>The list before Qwen3.5. Never downloaded again; a file already fetched stays usable.</summary>
+        private static readonly ModelDownloadRecommendation[] Earlier =
+        [
+            CreateRecommendation(
+                "Yardcat Qwen3-0.6B",
+                "Qwen3-0.6B-Q4_0.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/a41486f827d17edd055fe6b3b0ba3f8d427c0519/Qwen3-0.6B-Q4_0.gguf?download=true",
+                428970080,
+                "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"),
+            CreateRecommendation(
+                "Yardcat Qwen3-1.7B",
+                "Qwen3-1.7B-Q4_K_M.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf?download=true",
+                1282439264,
+                "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"),
+            CreateRecommendation(
+                "Yardcat Qwen3-4B",
+                "Qwen3-4B-Q4_K_M.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf?download=true",
+                2497280640,
+                "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328"),
+            CreateRecommendation(
+                "Yardcat Qwen3-8B",
                 "Qwen3-8B-Q4_K_M.gguf",
                 "https://huggingface.co/ggml-org/Qwen3-8B-GGUF/resolve/2473489dc243ccaffb4ce569c55bf1df66b2088f/Qwen3-8B-Q4_K_M.gguf?download=true",
                 5027783872,
@@ -74,6 +102,21 @@ namespace Malx_AI
 
         /// <summary>The models Axiom can download, smallest first.</summary>
         public static IReadOnlyList<ModelDownloadRecommendation> AvailableModels => Recommendations;
+
+        /// <summary>Models an earlier version offered that are still on this computer, smallest first.</summary>
+        public static IReadOnlyList<ModelDownloadRecommendation> EarlierDownloads() => EarlierDownloadsIn(AppDataPaths.LocalModels);
+
+        internal static IReadOnlyList<ModelDownloadRecommendation> EarlierDownloadsIn(string folder)
+            => Earlier
+                .Select(model => model with
+                {
+                    Manifest = model.Manifest with
+                    {
+                        DestinationPath = Path.Combine(folder, Path.GetFileName(model.Manifest.DestinationPath))
+                    }
+                })
+                .Where(model => File.Exists(model.Manifest.DestinationPath))
+                .ToArray();
 
         public DefaultModelDownloadService()
             : this(Http, GetRecommendedModel())
@@ -113,11 +156,11 @@ namespace Malx_AI
             ModelDownloadRecommendation selected = Recommendations[Math.Max(0, index)];
             LocalModelFitResult fit = LocalModelFitAdvisor.Assess(candidates[Math.Max(0, index)], fitHardware);
 
-            string gpuSummary = hardware.HasNvidiaGpu && fitHardware.TotalVramGb > 0
+            string gpuSummary = hardware.HasUsableGpu && fitHardware.TotalVramGb > 0
                 ? $"{hardware.PrimaryGpuName} with {fitHardware.TotalVramGb:F0} GB"
-                : hardware.HasNvidiaGpu
+                : hardware.HasUsableGpu
                     ? $"{hardware.PrimaryGpuName} (memory size unavailable)"
-                    : "no graphics card Axiom can use";
+                    : "no graphics card Yardcat can use";
             string reason =
                 $"Picked for {fitHardware.TotalRamGb:F0} GB of memory, {hardware.LogicalProcessorCount} processor threads and {gpuSummary}. {fit.Summary}";
 
@@ -129,7 +172,7 @@ namespace Malx_AI
             => new(
                 hardware.AvailableRamGb,
                 hardware.TotalVramGb > 0 ? hardware.TotalVramGb : hardware.AvailableVramGb,
-                hardware.HasNvidiaGpu,
+                hardware.HasUsableGpu && !hardware.IntegratedGpu,
                 hardware.LogicalProcessorCount);
 
         internal static LocalModelFitCandidate ToFitCandidate(ModelDownloadRecommendation model)
@@ -242,7 +285,7 @@ namespace Malx_AI
                 catch (Exception cleanupException)
                 {
                     throw new IOException(
-                        $"The download failed and Axiom could not remove the partial file at {partialPath}.",
+                        $"The download failed and Yardcat could not remove the partial file at {partialPath}.",
                         new AggregateException(downloadException, cleanupException));
                 }
                 throw;
@@ -285,10 +328,8 @@ namespace Malx_AI
 
         private static void EnsureDiskSpace(string path, long requiredBytes)
         {
-            string fullPath = Path.GetFullPath(path);
-            string root = Path.GetPathRoot(fullPath)
+            DriveInfo drive = UpdateStoragePaths.DriveOf(path)
                 ?? throw new IOException("Unable to determine the destination drive.");
-            var drive = new DriveInfo(root);
             if (drive.AvailableFreeSpace >= requiredBytes)
                 return;
 

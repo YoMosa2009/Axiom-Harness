@@ -50,12 +50,12 @@ namespace Malx_AI
         // tokens. With the default theme selected this is a no-op.
         private static readonly (string DefaultHex, Func<AppThemePalette, string> Slot)[] ThemedDocumentColors =
         [
-            ("#EDE8E3", p => p.Text),
-            ("#211F1D", p => p.Surface),
-            ("#171615", p => p.Background),
-            ("#302D2A", p => p.Border),
-            ("#8A8279", p => p.TextMuted),
-            ("#B8924A", p => p.Accent),
+            ("#ECEDEA", p => p.Text),
+            ("#1C1D1C", p => p.Surface),
+            ("#161716", p => p.Background),
+            ("#323432", p => p.Border),
+            ("#8B8E88", p => p.TextMuted),
+            ("#6CC24A", p => p.Accent),
             ("#FF3B3B", p => p.Danger)
         ];
 
@@ -72,12 +72,26 @@ namespace Malx_AI
             return html;
         }
 
-        public static string BuildHtml(string markdown)
+        /// <summary>One message as sanitized HTML, without the page around it.</summary>
+        internal static string BuildBody(string markdown)
         {
             var (sanitizedMarkdown, latexBlocks) = ExtractLatexBlocks(markdown ?? string.Empty);
             string parsedHtml = Markdown.ToHtml(sanitizedMarkdown, Pipeline);
             string restoredHtml = RestoreLatexBlocks(parsedHtml, latexBlocks);
-            string body = SanitizeBodyHtml(restoredHtml);
+            return SanitizeBodyHtml(restoredHtml);
+        }
+
+        /// <summary>The message stylesheet in the active theme, for a page that shows many messages.</summary>
+        internal static string BuildStyles()
+        {
+            string page = BuildHtml(string.Empty);
+            int start = page.IndexOf("<style>", StringComparison.Ordinal) + "<style>".Length;
+            return page[start..page.IndexOf("</style>", start, StringComparison.Ordinal)];
+        }
+
+        public static string BuildHtml(string markdown)
+        {
+            string body = BuildBody(markdown);
 
             const string template = @"<!DOCTYPE html>
 <html>
@@ -124,8 +138,8 @@ html, body {
 }
 body {
     margin: 0;
-    color: #EDE8E3;
-    background: #171615;
+    color: #ECEDEA;
+    background: #161716;
     font-family: 'Anthropic Sans Text', 'Geist', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
     font-size: 15.5px;
     font-weight: 400;
@@ -147,14 +161,14 @@ p, li, td, th, blockquote {
     padding: 0;
 }
 a {
-    color: #B8924A;
+    color: #6CC24A;
     text-decoration: none;
 }
 a:hover {
     text-decoration: underline;
 }
 h1, h2, h3, h4, h5, h6 {
-    color: #EDE8E3;
+    color: #ECEDEA;
     font-weight: 600;
     line-height: 1.3;
     margin: 16px 0 6px 0;
@@ -163,23 +177,23 @@ h1:first-child, h2:first-child, h3:first-child, h4:first-child { margin-top: 0; 
 h1 { font-size: 1.35em; }
 h2 { font-size: 1.2em; }
 h3 { font-size: 1.08em; }
-h4, h5, h6 { font-size: 1em; color: #8A8279; }
+h4, h5, h6 { font-size: 1em; color: #8B8E88; }
 p { margin: 0 0 10px 0; }
 ul, ol { margin: 0 0 10px 0; padding-left: 22px; }
 li { margin: 3px 0; padding-left: 2px; }
 li > p { margin: 0 0 4px 0; }
 li > ul, li > ol { margin: 4px 0 4px 0; }
-li::marker { color: #8A8279; }
+li::marker { color: #8B8E88; }
 strong { font-weight: 600; }
 hr {
     border: none;
-    border-top: 1px solid #302D2A;
+    border-top: 1px solid #323432;
     margin: 14px 0;
 }
-::selection { background: color-mix(in srgb, #B8924A 35%, transparent); }
+::selection { background: color-mix(in srgb, #6CC24A 35%, transparent); }
 pre {
-    background: color-mix(in srgb, #171615 55%, #211F1D);
-    border: 1px solid #302D2A;
+    background: color-mix(in srgb, #161716 55%, #1C1D1C);
+    border: 1px solid #323432;
     border-radius: 10px;
     padding: 12px 14px;
     margin: 4px 0 12px 0;
@@ -189,8 +203,8 @@ pre {
     overflow-x: auto;
 }
 code {
-    background: #211F1D;
-    border: 1px solid #302D2A;
+    background: #1C1D1C;
+    border: 1px solid #323432;
     border-radius: 5px;
     padding: 1px 5px;
     font-family: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
@@ -199,10 +213,10 @@ code {
 }
 pre code { border: none; background: transparent; padding: 0; font-size: inherit; }
 blockquote {
-    border-left: 3px solid #B8924A;
+    border-left: 3px solid #6CC24A;
     margin: 4px 0 10px 0;
     padding: 2px 0 2px 12px;
-    color: #8A8279;
+    color: #8B8E88;
 }
 blockquote p:last-child { margin-bottom: 0; }
 table {
@@ -211,32 +225,32 @@ table {
     width: 100%;
     margin: 4px 0 12px 0;
     font-size: 13.5px;
-    border: 1px solid #302D2A;
+    border: 1px solid #323432;
     border-radius: 8px;
     overflow: hidden;
 }
 th, td {
     border: none;
-    border-bottom: 1px solid #302D2A;
+    border-bottom: 1px solid #323432;
     padding: 6px 10px;
     text-align: left;
     vertical-align: top;
 }
 tr:last-child td { border-bottom: none; }
 th {
-    background: #211F1D;
+    background: #1C1D1C;
     font-weight: 600;
-    color: #8A8279;
+    color: #8B8E88;
 }
 .python-result-block {
     margin: 8px 0 0 0;
     padding: 8px 10px;
-    border: 1px solid #302D2A;
+    border: 1px solid #323432;
     border-radius: 7px;
-    background: #211F1D;
+    background: #1C1D1C;
 }
 .python-result-label {
-    color: #B8924A;
+    color: #6CC24A;
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -244,7 +258,7 @@ th {
     margin-bottom: 6px;
 }
 .python-result-body {
-    color: #EDE8E3;
+    color: #ECEDEA;
     font-family: Consolas, 'Cascadia Code', monospace;
     font-size: 12px;
     white-space: pre-wrap;
@@ -265,7 +279,7 @@ th {
     margin-bottom: 4px;
 }
 .sandbox-timeout-note {
-    color: #EDE8E3;
+    color: #ECEDEA;
     font-size: 12px;
 }
 .katex {

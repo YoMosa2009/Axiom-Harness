@@ -1,5 +1,69 @@
 # Changelog
 
+## [V1.19.0] - 2026-12-29
+
+Axiom is now Yardcat: the same app with a new name and look, on Windows, macOS and Linux.
+
+### Added
+
+- **Yardcat for macOS and Linux**, released together with the Windows version.
+- **The cat.** Click the small cat beside the tabs, or turn it on in Settings, General. A little window that stays
+  on top shows what the Workplace agent is doing: ready, working, needs you, done, undo, asleep.
+- **Remote Control.** Click **Remote Control** in the Workplace and scan the code with your phone. Its browser shows
+  what the agent is doing and lets you write to it, answer its questions, approve or deny steps, undo a run and
+  switch chats. It works in your own network only, is encrypted, and is off until you turn it on.
+- **Your own MCP servers.** Add, test and use them in Chat and with the agent. Servers that ask for a sign-in open it
+  in your browser.
+- **Tools for local models.** A model on your computer that can call tools can use your own MCP servers, and in Chat
+  your connected apps too. Very small models cannot, and Yardcat says so.
+- **Python is included on Mac and Linux** (3.13 with its standard library), so there is nothing to install for it.
+- **Voice typing on Alpine Linux:** the package brings its own speech engine.
+- **Mac and Linux look more like Windows:** the app's bar is the window's title bar (tiling desktops on Linux keep
+  their own frame), with short fades and slides that stay off when your system asks for less motion.
+- **More graphics cards.** Local models can now also run on AMD and Intel cards, and on NVIDIA cards without the CUDA
+  toolkit, on Windows and Linux. Graphics built into the processor are a choice in Settings. If a card or its driver
+  does not work, Yardcat uses the processor. We could not try AMD and NVIDIA cards ourselves, so tell us how yours does.
+- **New local models:** Qwen3.5 in four sizes to download, and your own Qwen3.5 and Gemma 4 files run too. Models you
+  downloaded earlier stay.
+- **More control over local models:** longer contexts when there is enough memory, part of a model can stay in normal
+  memory, and settings for model memory and context length.
+- **A temporary folder for each project,** so commands can use one without asking.
+
+### Changed
+
+- **New name.** Your chats, keys, models and settings stay where they are. An installed copy updates as usual and
+  then shows the new name in the Start menu, on the desktop and in Windows' list of apps.
+- **New colours and icons.** The default theme is a neutral dark grey with green accents. Your own choice of theme is kept.
+- Setup files are now called `Yardcat-Setup-...`.
+- **Update checks:** Yardcat now checks again every few hours while it is open, and after a failed check.
+  A broken download is continued where it stopped. It still installs only when you press the button, and an update
+  file without a checksum is refused.
+- **Commands and code are locked in on Windows.** Agent commands can change only the project, its temporary folder
+  and a package cache, unless you allow more. Python and Java from Chat cannot read your personal files. Both can
+  still use the network. A few folders cannot be locked, such as your whole user folder or a network drive. There
+  Yardcat asks before the first command. When Yardcat ends unexpectedly, running commands end too.
+- **Java from Chat on Windows** runs only inside that lock. If the lock cannot read your JDK, the code is not run and
+  Yardcat says why.
+- **Agent commands ask once before they leave your project.** A command that reaches outside the project folder, or
+  whose target cannot be told, shows a card with the reason. Your answer counts for that one command.
+- **Undo and Rewind** also put back what commands changed, and name what they cannot put back.
+
+### Fixed
+
+- Branches of one chat showed up in other chats. Each branch now belongs to its chat; an old branch that cannot be
+  matched to one is kept on disk but no longer listed.
+- Agent commands on Windows could reach outside the project folder in ways the check did not see.
+- On Windows, tables, links and formulas in a reply that also holds a code block were shown as raw text.
+- The Workplace agent could answer an earlier request again when you sent the same words twice, such as "continue".
+- Small local models forgot the start of a chat after a few messages, even when there was room for it.
+- A short document from a small local model, such as a checklist, left Project Canvas empty.
+- Windows' list of installed apps kept showing the version that was first installed after an update inside the app.
+- On Windows, every switch between chats left browser processes behind, which used more and more memory.
+- On Linux, the app could crash while closing if voice typing or a local model was still working.
+- If the computer went off while you switched branches of a chat, one branch could overwrite another.
+- Formulas in Workplace answers showed an internal name instead of the formula.
+- Free space for downloads is measured on the drive that the folder is on.
+
 ## [V1.18.0] - 2026-12-21
 
 Faster, cheaper tool use, a free trial, and a reworked @ComputerUse.

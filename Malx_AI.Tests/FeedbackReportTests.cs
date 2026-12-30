@@ -15,7 +15,7 @@ namespace Malx_AI.Tests
         public void SubjectNamesTheVersionKindAndFirstLine()
         {
             var report = FeedbackReportBuilder.Build(Submission("The app froze\nwhen I clicked Stop"));
-            Assert.Equal("[Axiom 1.9.15] Problem: The app froze", report.Subject);
+            Assert.Equal("[Yardcat 1.9.15] Problem: The app froze", report.Subject);
         }
 
         [Fact]
@@ -24,7 +24,7 @@ namespace Malx_AI.Tests
             string message = new string('a', 80);
             var report = FeedbackReportBuilder.Build(Submission(message));
             Assert.EndsWith("\u2026", report.Subject);
-            string expectedPrefix = "[Axiom 1.9.15] Problem: ";
+            string expectedPrefix = "[Yardcat 1.9.15] Problem: ";
             Assert.Equal(expectedPrefix.Length + 61, report.Subject.Length);
         }
 
@@ -56,7 +56,7 @@ namespace Malx_AI.Tests
         [Fact]
         public void RedactRemovesOpenRouterKeys()
         {
-            var result = FeedbackReportBuilder.Redact("key sk-or-v1-abcdef0123456789abcdef here");
+            var result = FeedbackReportBuilder.Redact("key sk-or-v1-" + "abcdef0123456789abcdef here");
             Assert.Contains("[redacted key]", result);
             Assert.DoesNotContain("abcdef0123", result);
         }
@@ -86,21 +86,21 @@ namespace Malx_AI.Tests
         [Fact]
         public void RedactHidesTheWindowsUserName()
         {
-            var result = FeedbackReportBuilder.Redact(@"C:\Users\Mosa\AppData\Local\Axiom\logs");
+            var result = FeedbackReportBuilder.Redact(@"C:\Users\name\AppData\Local\Axiom\logs");
             Assert.Equal(@"C:\Users\<user>\AppData\Local\Axiom\logs", result);
         }
 
         [Fact]
         public void RedactingAUserFolderKeepsTheRestOfTheLine()
         {
-            var result = FeedbackReportBuilder.Redact(@"Saved to C:\Users\Mosa then exited");
+            var result = FeedbackReportBuilder.Redact(@"Saved to C:\Users\name then exited");
             Assert.Equal(@"Saved to C:\Users\<user> then exited", result);
         }
 
         [Fact]
         public void SecretsTypedIntoTheMessageAreRedacted()
         {
-            var report = FeedbackReportBuilder.Build(Submission("my key is sk-or-v1-abcdef0123456789abcdef"));
+            var report = FeedbackReportBuilder.Build(Submission("my key is sk-or-v1-" + "abcdef0123456789abcdef"));
             Assert.DoesNotContain("abcdef0123", report.Body);
         }
 
@@ -108,8 +108,8 @@ namespace Malx_AI.Tests
         public void MailtoLinksAreEscapedAndTrimmed()
         {
             var report = new FeedbackReport("Hello world", new string('b', 3000));
-            var uri = FeedbackReportBuilder.BuildMailtoUri("a@b.com", report, 1000);
-            Assert.StartsWith("mailto:a@b.com?subject=Hello%20world&body=", uri);
+            var uri = FeedbackReportBuilder.BuildMailtoUri("a@example.com", report, 1000);
+            Assert.StartsWith("mailto:a@example.com?subject=Hello%20world&body=", uri);
             Assert.Contains(Uri.EscapeDataString("[...trimmed"), uri);
             Assert.DoesNotContain(new string('b', 1001), uri);
         }
@@ -172,7 +172,7 @@ namespace Malx_AI.Tests
         [Fact]
         public void GitHubLinkScrubsSecrets()
         {
-            var uri = FeedbackReportBuilder.BuildGitHubIssueUri(Submission("key sk-or-v1-abcdef0123456789abcdef"), 2000);
+            var uri = FeedbackReportBuilder.BuildGitHubIssueUri(Submission("key sk-or-v1-" + "abcdef0123456789abcdef"), 2000);
             Assert.DoesNotContain("abcdef0123", uri);
         }
 

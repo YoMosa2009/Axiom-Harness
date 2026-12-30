@@ -23,7 +23,17 @@ namespace Malx_AI.Agent
         Deny
     }
 
-    public sealed record AgentPermissionDecision(AgentPermission Permission, string Reason);
+    public sealed record AgentPermissionDecision(AgentPermission Permission, string Reason)
+    {
+        /// <summary>The command leaves the project: only the user's yes to exactly this lets it run.</summary>
+        internal OutsideCommand? Outside { get; init; }
+
+        /// <summary>Windows cannot lock commands into this folder: a yes allows them there without the lock.</summary>
+        internal bool Unlocked { get; init; }
+
+        /// <summary>Nobody was asked whether this command may publish something, so Git may not push while it runs.</summary>
+        internal bool NoPush { get; init; }
+    }
 
     /// <summary>
     /// Decides whether a tool call runs, waits for approval, or is refused outright.
@@ -74,6 +84,14 @@ namespace Malx_AI.Agent
             @"\$recycle.bin",
         ];
 
+        // The same off Windows: folders that belong to the system, matched at the start of the path.
+        private static readonly string[] ProtectedPosixFolders =
+            ["/bin/", "/boot/", "/etc/", "/sbin/", "/usr/", "/lib/", "/lib64/", "/system/", "/library/", "/private/etc/"];
+
+        /// <summary>Linux and macOS: a system folder or something in it. AgentToolExecutor asks again with every ".." and link resolved.</summary>
+        internal static bool IsProtectedPosixPath(string path) =>
+            ProtectedPosixFolders.Any(folder => (path + "/").StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+
         /// <summary>
         /// Evaluates one call. <paramref name="sessionAllowList"/> holds the command prefixes the
         /// user chose to stop being asked about for this session.
@@ -86,7 +104,7 @@ namespace Malx_AI.Agent
             ArgumentNullException.ThrowIfNull(call);
 
             if (!AgentToolNames.IsKnown(call.Tool))
-                return new AgentPermissionDecision(AgentPermission.Deny, $"'{call.Tool}' is not an Axiom agent tool.");
+                return new AgentPermissionDecision(AgentPermission.Deny, $"'{call.Tool}' is not a Yardcat agent tool.");
 
             if (string.Equals(call.Tool, AgentToolNames.RunCommand, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(call.Tool, AgentToolNames.StartBackgroundTask, StringComparison.OrdinalIgnoreCase))
@@ -100,7 +118,7 @@ namespace Malx_AI.Agent
                 {
                     return new AgentPermissionDecision(
                         AgentPermission.Deny,
-                        $"Blocked: this command {blocked.Reason}. Axiom refuses it in both Auto and Manual mode.");
+                        $"Blocked: this command {blocked.Reason}. Yardcat refuses it in both Auto and Manual mode.");
                 }
 
                 if (mode == AgentApprovalMode.Auto)
@@ -137,7 +155,7 @@ namespace Malx_AI.Agent
 
             // Axiom's own notes in its profile, never the user's files: no approval in either mode.
             if (string.Equals(call.Tool, AgentToolNames.Memory, StringComparison.OrdinalIgnoreCase))
-                return new AgentPermissionDecision(AgentPermission.Allow, "Axiom's own project notes.");
+                return new AgentPermissionDecision(AgentPermission.Allow, "Yardcat's own project notes.");
 
             if (AgentToolNames.IsReadOnly(call.Tool))
             {
@@ -162,6 +180,9 @@ namespace Malx_AI.Agent
                 }
             }
 
+            if (!OperatingSystem.IsWindows() && IsProtectedPosixPath(path))
+                return new AgentPermissionDecision(AgentPermission.Deny, "Blocked: writing inside protected system folders is refused in both modes.");
+
             return mode == AgentApprovalMode.Auto
                 ? new AgentPermissionDecision(AgentPermission.Allow, "Auto mode.")
                 : new AgentPermissionDecision(AgentPermission.Ask, "Manual mode: file changes need your approval.");
@@ -176,6 +197,10 @@ namespace Malx_AI.Agent
         {
             if (allowList == null || allowList.Count == 0 || string.IsNullOrWhiteSpace(command))
                 return false;
+
+            // A second command behind an allowed one was not allowed with it.
+            if (Regex.IsMatch(command, @"[;|&<>\r\n]|\$\("))
+                return allowList.Any(entry => NormalizeCommand(entry) == NormalizeCommand(command));
 
             string normalized = NormalizeCommand(command);
             return allowList

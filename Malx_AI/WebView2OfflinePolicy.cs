@@ -15,7 +15,7 @@ namespace Malx_AI
         private const string NetworkGuardScript = """
             (() => {
                 const allowedHosts = __AXIOM_HOSTS__;
-                const offlineError = () => new TypeError('Network access is disabled in Axiom artifact views.');
+                const offlineError = () => new TypeError('Network access is disabled in Yardcat artifact views.');
                 const isLocalUrl = value => {
                     try {
                         const url = new URL(String(value), document.baseURI);
@@ -130,7 +130,7 @@ namespace Malx_AI
                 args.Response = coreWebView.Environment.CreateWebResourceResponse(
                     Stream.Null,
                     403,
-                    "Blocked by Axiom offline policy",
+                    "Blocked by Yardcat offline policy",
                     "Content-Type: text/plain\r\nCache-Control: no-store");
             };
 

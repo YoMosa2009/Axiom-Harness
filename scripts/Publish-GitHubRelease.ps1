@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Tests, packages, and publishes the current Axiom version as a GitHub Release.
+  Tests, packages, and publishes the current Yardcat version as a GitHub Release.
 
 .DESCRIPTION
   The version is read from Malx_AI/Malx_AI.csproj. Release notes are extracted from
@@ -150,7 +150,7 @@ if ([string]::IsNullOrWhiteSpace($outputDrive) -or -not (Test-Path -LiteralPath 
 
 $publishFolder = Join-Path $OutputRoot "Axiom-v$version"
 $zipPath = Join-Path $OutputRoot "Axiom-v$version-win-x64-clean.zip"
-$installerPath = Join-Path $OutputRoot "Axiom-Setup-v$version-win-x64.exe"
+$installerPath = Join-Path $OutputRoot "Yardcat-Setup-v$version-win-x64.exe"
 $notesPath = Join-Path $OutputRoot "Axiom-v$version-release-notes.md"
 $releaseNotes = Get-ChangelogNotes -ChangelogPath $changelogPath -Version $version
 
@@ -171,7 +171,7 @@ function Assert-NoExistingGitHubRelease {
     $existingReleaseExitCode = $LASTEXITCODE
     $ErrorActionPreference = $previousErrorActionPreference
     if ($existingReleaseExitCode -eq 0) {
-        throw "GitHub Release $Tag already exists. Bump the Axiom version before publishing another release."
+        throw "GitHub Release $Tag already exists. Bump the Yardcat version before publishing another release."
     }
 }
 
@@ -185,7 +185,7 @@ if ($runPrepare) {
     New-Item -ItemType Directory -Path $OutputRoot -Force | Out-Null
 
     # Only redirect this account's in-app updater when explicitly asked. Setting it on every
-    # publish permanently pointed the developer's own Axiom at the build output drive; when that
+    # publish permanently pointed the developer's own Yardcat at the build output drive; when that
     # drive later filled up or went away, every in-app update failed with nothing but
     # "Update download failed" to go on.
     if ($SetUpdateDir) {
@@ -203,7 +203,7 @@ if ($runPrepare) {
     }
 
     if (-not $SkipTests) {
-        Write-Host "Running Axiom tests..." -ForegroundColor Cyan
+        Write-Host "Running Yardcat tests..." -ForegroundColor Cyan
         # See the matching comment in Publish-CleanRelease.ps1: disable the shared Roslyn
         # compiler server here too so a wedged VBCSCompiler pipe can't hang the test build.
         Invoke-Checked -Command "dotnet" -Arguments @(
@@ -211,7 +211,7 @@ if ($runPrepare) {
             "-p:UseSharedCompilation=false", "-nodeReuse:false")
     }
 
-    Write-Host "Building clean Axiom $version package in $OutputRoot..." -ForegroundColor Cyan
+    Write-Host "Building clean Yardcat $version package in $OutputRoot..." -ForegroundColor Cyan
     $cleanArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $cleanPublishScript, "-OutputDir", $publishFolder)
     if ($PreparePublishFolderOnly) {
         $cleanArgs += "-SkipZip"
@@ -283,19 +283,27 @@ if ($Signed) {
 }
 
 $installerGuidance = if ($Signed) {
-    "New users: download **Axiom-Setup-v$version-win-x64.exe** and run it (Authenticode code-signed; installs for your Windows account, no admin rights needed). Or download the ZIP, extract the complete folder, and run Axiom Harness.exe."
+    "New users: download **Yardcat-Setup-v$version-win-x64.exe** and run it (Authenticode code-signed; installs for your Windows account, no admin rights needed). Or download the ZIP, extract the complete folder, and run Yardcat.exe."
 } else {
-    "New users: download **Axiom-Setup-v$version-win-x64.exe** and run it (installs for your Windows account, no admin rights needed). Or download the ZIP, extract the complete folder, and run Axiom Harness.exe. Windows may show `"Windows protected your PC`" because Axiom isn't code-signed yet: click **More info**, then **Run anyway**."
+    "New users: download **Yardcat-Setup-v$version-win-x64.exe** and run it (installs for your Windows account, no admin rights needed). Or download the ZIP, extract the complete folder, and run Yardcat.exe. Windows may show `"Windows protected your PC`" because Yardcat isn't code-signed yet: click **More info**, then **Run anyway**."
 }
 
 $notesDocument = @"
-# Axiom V$version
+# Yardcat V$version
 
 $releaseNotes
 
 ## Updating
 
-Existing Axiom V1.7.2+ installations can install this release from the in-app update notification. V1.7.0 and V1.7.1 users must manually install V1.7.2 once because those builds contain a download-verification lock defect. $installerGuidance
+Existing Yardcat V1.7.2+ installations can install this release from the in-app update notification. V1.7.0 and V1.7.1 users must manually install V1.7.2 once because those builds contain a download-verification lock defect.
+
+## Installing
+
+**Windows.** $installerGuidance
+
+**Mac** (macOS 14 or later). Download **Yardcat-Setup-v$version-osx-arm64.dmg** (Intel Mac: **osx-x64**), open it and drag Yardcat onto Applications. macOS says the app was not opened, because it isn't signed by Apple: choose **Done**, then **System Settings > Privacy & Security > Open Anyway**, once.
+
+**Linux** (64-bit Intel or AMD). Download **Yardcat-Setup-v$version-linux-x64.run** (Alpine: **linux-musl-x64**) and run it in a terminal without sudo: ``sh Yardcat-Setup-v$version-linux-x64.run``.
 "@
 $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($notesPath, $notesDocument, $utf8WithoutBom)
@@ -318,7 +326,7 @@ Invoke-Checked -Command "gh" -Arguments @(
     "release", "create", $tag, $zipPath, $installerPath,
     "--repo", $Repository,
     "--target", $targetCommit,
-    "--title", "Axiom V$version",
+    "--title", "Yardcat V$version",
     "--notes-file", $notesPath,
     "--latest")
 
@@ -332,13 +340,13 @@ if ($LASTEXITCODE -ne 0) {
 # The unpacked build folder (about 900 MB) is only needed to make the ZIP.
 Remove-Item -LiteralPath $publishFolder -Recurse -Force -ErrorAction SilentlyContinue
 Get-ChildItem -LiteralPath $OutputRoot -Force |
-    Where-Object { ($_.Name -like "Axiom-*" -or $_.Name -like "winget-*") -and $_.Name -notlike "*$version*" } |
+    Where-Object { ($_.Name -like "Axiom-*" -or $_.Name -like "Yardcat-*" -or $_.Name -like "winget-*") -and $_.Name -notlike "*$version*" } |
     ForEach-Object {
         Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
         Write-Host "Removed old local package: $($_.Name)"
     }
 
-Write-Host "Axiom $version published successfully." -ForegroundColor Green
+Write-Host "Yardcat $version published successfully." -ForegroundColor Green
 Write-Host "Release  : $releaseUrl"
 Write-Host "ZIP      : $zipPath"
 Write-Host "Installer: $installerPath"

@@ -125,7 +125,7 @@ namespace Malx_AI
         private string BuildSingleModelSystemPrompt(CouncilRunContext context)
         {
             string prompt =
-                "You are Axiom's single agentic Workplace model. You are the only model handling this request: understand it, plan privately, use tools when useful, execute it, verify it, and return one complete final result. " +
+                "You are Yardcat's single agentic Workplace model. You are the only model handling this request: understand it, plan privately, use tools when useful, execute it, verify it, and return one complete final result. " +
                 "Do not mention internal pipeline stages, role handoffs, or routing labels. " +
                 "Never expose hidden reasoning, scratch work, tool protocol text, or a plan unless the user explicitly asks for a plan. " +
                 "For code, return complete executable source. For ordinary questions, answer directly. " +
@@ -410,7 +410,6 @@ namespace Malx_AI
             RelayStatusBlock.Text = runContext.FinalVerificationFailed
                 ? "Agent: Completed with unresolved requirements"
                 : "Agent: Completed";
-            PublishCouncilPetStatus(runContext.FinalVerificationFailed ? "Review" : "Agent", runContext.FinalVerificationFailed ? "Done, but needs review." : "Done.");
             LogActivity(runContext.FinalVerificationFailed
                 ? "Single agent run completed with unresolved verification requirements."
                 : "Single agent run completed successfully.");

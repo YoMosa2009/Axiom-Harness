@@ -1,0 +1,26 @@
+#!/bin/sh
+# The agent's command sandbox on a real Ubuntu, not in a container: Ubuntu 23.10 and later let only programs with an AppArmor
+# profile make one. It changes the system's AppArmor profiles, so it only runs on GitHub's throwaway computers.
+#   ubuntu-host-test.sh OUTDIR     (the repo holds .cache/tests-linux)
+OUT=$1
+[ "$GITHUB_ACTIONS" = true ] || { echo "refusing: this is not one of GitHub's computers"; exit 2; }
+REPO=$(cd "$(dirname "$0")/../.." && pwd); TESTS=$HOME/tests; mkdir -p "$OUT"
+mv "$REPO/.cache/tests-linux" "$TESTS" # A short path: a socket's may have 108 characters.
+say() { echo "$*" | tee -a "$OUT/report.txt"; }
+{ . /etc/os-release; echo "$PRETTY_NAME, $(uname -r)"; sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone
+  ls -l /etc/apparmor.d | grep -iE "unshare|bwrap|userns"; sudo aa-status | grep -iE "unshare|bwrap|userns|profiles are"; } > "$OUT/system.txt" 2>&1
+cat "$OUT/system.txt"
+run() { # NAME
+  timeout 400 "$TESTS/Axiom.Core.Tests" -class Axiom.Core.Tests.SandboxTests > "$OUT/$1.txt" 2>&1
+  CODE=$?; [ $CODE = 0 ] && WORD=PASS || { WORD=FAIL; BROKEN=1; }
+  say "$WORD $1: exit $CODE, $(grep -a 'Total: ' "$OUT/$1.txt" | tail -1 | tr -s ' ')"
+  grep -aE 'not let Axiom|\[FAIL\]' "$OUT/$1.txt" | sort | uniq -c | cut -c1-500 | tee -a "$OUT/report.txt"
+}
+chmod +x "$TESTS/Axiom.Core.Tests"
+run without-profile
+ALLOW="$REPO/scripts/limac/allow-commands.sh"
+if sudo sh "$ALLOW" "$TESTS/Axiom.Core.Tests"; then say "INFO allow-commands: done"; else say "FAIL allow-commands: exit $?"; BROKEN=1; fi
+run with-profile
+sudo sh "$ALLOW" --remove "$TESTS/Axiom.Core.Tests"
+run removed-again
+[ -z "$BROKEN" ]

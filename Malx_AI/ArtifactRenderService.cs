@@ -46,6 +46,7 @@ namespace Malx_AI
         private static readonly Regex HtmlDocumentRegex = new(@"<html\b[\s\S]*?<body\b[\s\S]*?</body>[\s\S]*?</html>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex SvgRegex = new(@"<svg\b[\s\S]*?</svg>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex HtmlSnippetRegex = new(@"<(div|canvas|table|form|section|article|main)\b[\s\S]*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex MarkdownListItemRegex = new(@"(?m)^\s*(?:[-*+]|\d+[.)])\s+\S", RegexOptions.Compiled);
         private static readonly Regex MarkdownHeadingRegex = new(@"(?m)^#{1,6}\s+.+$", RegexOptions.Compiled);
         // Markdown table: header row | sep row (dashes) | one or more data rows
         private static readonly Regex MarkdownTableRegex = new(@"(?m)^\|.+\|[ \t]*\r?\n\|[\s\-\|:]+\|[ \t]*\r?\n(?:\|.+\|[ \t]*\r?\n?)+", RegexOptions.Compiled);
@@ -79,7 +80,7 @@ namespace Malx_AI
         // container is narrower than the drawn width, it scales the canvas down to fit.
         // Also fixes SVG root elements that have hardcoded width > viewport by rewriting
         // them to width=100% while preserving viewBox for correct aspect ratio.
-        // fixContrast: the WebView2 backdrop is dark (#171615); a document that sets no
+        // fixContrast: the WebView2 backdrop is dark (#161716); a document that sets no
         // background renders transparent over it, so browser-default black text becomes
         // invisible. If both html and body backgrounds are transparent AND the body text is
         // dark, paint the page white. App-authored previews (intentional transparent bg with
@@ -408,7 +409,7 @@ namespace Malx_AI
         public static string BuildDocumentPreviewDocument(string markdown)
         {
             string body = Markdown.ToHtml(markdown ?? string.Empty, DocumentPipeline);
-            return "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'><style>html,body{margin:0;background:transparent;}body{padding:24px 28px;color:#D1D3DF;font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:15px;line-height:1.8;}h1,h2,h3,h4,h5,h6{color:#D5DAD3;line-height:1.3;margin:1.3em 0 0.55em;}h1{font-size:2em;}h2{font-size:1.65em;}h3{font-size:1.35em;}p,ul,ol,blockquote,table,pre{margin:0 0 1em;}ul,ol{padding-left:1.5em;}blockquote{border-left:3px solid #2D3139;padding-left:12px;color:#9CA3AF;}code{background:#211F1D;border:1px solid #2D3139;border-radius:4px;padding:1px 4px;}pre{background:#171615;border:1px solid #2D3139;border-radius:8px;padding:12px;overflow:auto;}pre code{background:transparent;border:none;padding:0;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #2D3139;padding:8px 10px;text-align:left;}th{background:#211F1D;}a{color:#B8924A;text-decoration:none;}a:hover{text-decoration:underline;}</style></head><body><article>" + body + "</article></body></html>";
+            return "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'><style>html,body{margin:0;background:transparent;}body{padding:24px 28px;color:#D1D3DF;font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:15px;line-height:1.8;}h1,h2,h3,h4,h5,h6{color:#D6D8D4;line-height:1.3;margin:1.3em 0 0.55em;}h1{font-size:2em;}h2{font-size:1.65em;}h3{font-size:1.35em;}p,ul,ol,blockquote,table,pre{margin:0 0 1em;}ul,ol{padding-left:1.5em;}blockquote{border-left:3px solid #2D3139;padding-left:12px;color:#9CA3AF;}code{background:#1C1D1C;border:1px solid #2D3139;border-radius:4px;padding:1px 4px;}pre{background:#161716;border:1px solid #2D3139;border-radius:8px;padding:12px;overflow:auto;}pre code{background:transparent;border:none;padding:0;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #2D3139;padding:8px 10px;text-align:left;}th{background:#1C1D1C;}a{color:#6CC24A;text-decoration:none;}a:hover{text-decoration:underline;}</style></head><body><article>" + body + "</article></body></html>";
         }
 
         public static string BuildInteractiveJavaScriptDocument(string javascript)
@@ -541,6 +542,27 @@ except Exception:
             return true;
         }
 
+        /// <summary>
+        /// The short document a small model was asked to write: a heading with a list or a second heading is enough, because
+        /// there is no doubt what the reply is.
+        /// </summary>
+        public static ArtifactRenderInfo ShortDocument(string? text)
+        {
+            string raw = (text ?? string.Empty).Trim();
+            int headings = MarkdownHeadingRegex.Matches(raw).Count;
+            return headings == 0 || headings + MarkdownListItemRegex.Matches(raw).Count < 2 ? ArtifactRenderInfo.None(raw) : CreateDocument(raw, "Document Preview");
+        }
+
+        private static ArtifactRenderInfo CreateDocument(string raw, string title) => new()
+        {
+            Kind = ArtifactKind.Document,
+            RawSource = raw.Trim(),
+            RenderSource = BuildDocumentPreviewDocument(raw),
+            SaveContent = raw.Trim(),
+            DisplayTitle = title,
+            SuggestedFileExtension = ".md"
+        };
+
         private static bool TryCreateDocumentArtifact(string raw, out ArtifactRenderInfo? artifact)
         {
             artifact = null;
@@ -562,15 +584,7 @@ except Exception:
                 return false;
 
             bool isTableFocused = headingCount == 0 && hasTable;
-            artifact = new ArtifactRenderInfo
-            {
-                Kind = ArtifactKind.Document,
-                RawSource = raw.Trim(),
-                RenderSource = BuildDocumentPreviewDocument(raw),
-                SaveContent = raw.Trim(),
-                DisplayTitle = isTableFocused ? "Table Preview" : "Document Preview",
-                SuggestedFileExtension = ".md"
-            };
+            artifact = CreateDocument(raw, isTableFocused ? "Table Preview" : "Document Preview");
             return true;
         }
 
