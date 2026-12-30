@@ -10,11 +10,13 @@
 ![Release](https://img.shields.io/badge/release-V1.19.0-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Mac%20%7C%20Linux-blue)
 ![.NET](https://img.shields.io/badge/.NET-10-purple)
-![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-### [⬇ Download Yardcat](https://github.com/YoMosa2009/Axiom-Harness/releases/latest)
+### [⬇ Download Yardcat](https://github.com/YoMosa2009/Yardcat/releases/latest)
 
-Formerly Axiom · Free with local models or your own key · Source available (PolyForm Noncommercial) · Windows 10/11, macOS 14 or later, Linux
+Formerly Axiom · Free with local models or your own key · Open source (MIT) · Windows 10/11, macOS 14 or later, Linux
+
+The installers are not code-signed, so Windows and macOS may show a warning the first time. It is expected: see [what to click](#getting-started) and [how to check your download](#signing-and-checking-your-download).
 
 [Getting started](#getting-started) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Feedback](#feedback)
 
@@ -134,7 +136,7 @@ network** on all three systems.
 ## Getting started
 
 Download the file for your computer from the
-[latest release](https://github.com/YoMosa2009/Axiom-Harness/releases/latest):
+[latest release](https://github.com/YoMosa2009/Yardcat/releases/latest):
 
 | Your computer | File |
 |---|---|
@@ -216,7 +218,7 @@ verified; it is not a virus scan result.
 
 - GitHub builds and packages each release from the public source with the
   [Release workflow](.github/workflows/release.yml). Logs are on the
-  [Actions](https://github.com/YoMosa2009/Axiom-Harness/actions) page.
+  [Actions](https://github.com/YoMosa2009/Yardcat/actions) page.
 - The release page shows a SHA-256 digest for each file. `Get-FileHash` in PowerShell,
   `shasum -a 256` on a Mac or `sha256sum` on Linux should print the same value.
 - Installing needs no admin rights.
@@ -229,7 +231,7 @@ verified; it is not a virus scan result.
 
 - **In the app:** Settings › General › **Send feedback** (adds your app version and recent error
   lines; never your chats, files or keys).
-- **On GitHub:** [open an issue](https://github.com/YoMosa2009/Axiom-Harness/issues/new/choose). Issues are
+- **On GitHub:** [open an issue](https://github.com/YoMosa2009/Yardcat/issues/new/choose). Issues are
   public, so leave out keys and personal files.
 - **By email:** malxshrouds@gmail.com
 
@@ -241,12 +243,12 @@ merged. See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems private
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): use, study, change and share Yardcat for any noncommercial
-purpose, keeping the license and copyright notice. Releases before V1.11.0 were published under
-CC BY-NC-ND 4.0. The author ([YoMosa2009](https://github.com/YoMosa2009)) keeps the right to
-distribute official builds commercially and to run paid hosted services such as Yardcat Cloud.
-Third-party commercial use needs written permission; see
-[CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions).
+[MIT License](LICENSE): use, study, change and share Yardcat for any purpose, including commercial use,
+as long as you keep the copyright and license notice. Releases before V1.11.0 were published under
+CC BY-NC-ND 4.0, and releases from V1.11.0 up to the MIT change under PolyForm Noncommercial 1.0.0;
+those releases keep the license they were published under. Yardcat Cloud is a paid hosted service run
+by the author ([YoMosa2009](https://github.com/YoMosa2009)); the app itself is free to use and build on.
+See [CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions) for how contributions are licensed.
 
 <div align="center">
 
