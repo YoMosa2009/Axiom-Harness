@@ -251,6 +251,6 @@ Third-party commercial use needs written permission; see
 <div align="center">
 
 Built by [YoMosa2009](https://github.com/YoMosa2009) ·
-[MalxLabs.work](https://malxlabs.work) · [Axiominference.work](https://axiominference.work/)
+[Yardcat AI](https://Yardcat.app/)
 
 </div>
