@@ -243,12 +243,12 @@ merged. See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems private
 
 ## License
 
-[MIT License](LICENSE): use, study, change and share Yardcat for any purpose, including commercial use,
-as long as you keep the copyright and license notice. Releases before V1.11.0 were published under
-CC BY-NC-ND 4.0, and releases from V1.11.0 up to the MIT change under PolyForm Noncommercial 1.0.0;
-those releases keep the license they were published under. Yardcat Cloud is a paid hosted service run
-by the author ([YoMosa2009](https://github.com/YoMosa2009)); the app itself is free to use and build on.
-See [CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions) for how contributions are licensed.
+[MIT License](LICENSE), from V1.19.0 on: use, study, change and share Yardcat for any purpose, including
+commercial use, as long as you keep the copyright and license notice. Versions before V1.19.0 keep the
+license they were published under (PolyForm Noncommercial 1.0.0 from V1.11.0, CC BY-NC-ND 4.0 before that).
+Yardcat Cloud is a paid hosted service run by the author ([YoMosa2009](https://github.com/YoMosa2009));
+the app itself is free to use and build on. See
+[CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions) for how contributions are licensed.
 
 <div align="center">
 
