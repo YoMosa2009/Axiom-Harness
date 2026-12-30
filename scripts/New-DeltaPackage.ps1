@@ -25,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Find-PayloadRoot([string]$root) {
+    # Not Yardcat.exe: the package that an update starts from can be older than that name.
     $exe = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'Axiom Harness.exe')
     if ($exe.Count -ne 1) { throw "Expected exactly one 'Axiom Harness.exe' under $root, found $($exe.Count)." }
     return $exe[0].DirectoryName

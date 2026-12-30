@@ -112,8 +112,6 @@ namespace Malx_AI.Agent
                 "modifies system processes, services, or execution policy"),
             new(new Regex(@"(?<![\w-])(reg\s+(add|delete|import)|regedit|schtasks|netsh|icacls|takeown)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled),
                 "alters Windows registry, permissions, or scheduled tasks"),
-            new(new Regex(@"\bgit\s+(push|reset\s+--hard|clean\s+-[a-z]*f|rebase|branch\s+-D)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled),
-                "runs a potentially destructive or remote-mutating git operation"),
             new(new Regex(@"(?<![\w-])(winget|choco|scoop|msiexec)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled),
                 "installs or removes system-wide software"),
             new(new Regex(@"\b(npm|pnpm|yarn)\s+(?:install|i|add|uninstall|remove)\b[^\r\n]*\s(?:-g|--global)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled),
@@ -251,16 +249,28 @@ namespace Malx_AI.Agent
                 string command = call.Arg("command");
                 if (!scope.EntireComputer && !string.IsNullOrWhiteSpace(scope.RootPath))
                 {
-                    // Files the user attached or named may be read by a command, never changed by one.
-                    if (ReferencesPathOutsideScope(command, scope.RootPath, out string? offendingPath, scope.AllowsRead))
+                    // What runs is the command without a shell wrapped around it, so that is what is checked and shown.
+                    string runs = AgentToolExecutor.NormalizeCommand(command);
+                    CommandScopeVerdict verdict = CheckScope(runs, scope.RootPath, scope.AllowsRead, call.Arg("cwd"), scope.Temp);
+                    if (runs != command && CheckScope(command, scope.RootPath, scope.AllowsRead, call.Arg("cwd"), scope.Temp) is { Closed: not null } wrapped)
+                        verdict = verdict.With(wrapped);
+                    if (!verdict.StaysInside)
                     {
-                        return new AgentPermissionDecision(
-                            AgentPermission.Deny,
-                            offendingPath != null && scope.AllowsRead(offendingPath)
-                                ? $"'{offendingPath}' was given to you to read, not change. Read it with read_file, and write results inside '{scope.RootPath}'."
-                                : $"Blocked by strict project scope: command references '{offendingPath}', which is outside '{scope.RootPath}'.");
+                        if (NeverRuns(verdict, scope) is { } never)
+                            return new AgentPermissionDecision(AgentPermission.Deny, "Blocked by strict project scope: " + never);
+                        // A command that is refused for what it is stays refused.
+                        if (mode == CommandReviewMode.AutoReview && EvaluateAutoReviewDangerReason(command, scope) is { } danger)
+                            return new AgentPermissionDecision(AgentPermission.Deny, $"Auto-Review declined this command because it {danger}.");
+                        var outside = new OutsideCommand(call.Tool, runs, call.Arg("cwd"), verdict.Findings);
+                        return new AgentPermissionDecision(AgentPermission.Ask, outside.Explain(scope.RootPath)) { Outside = outside, NoPush = mode == CommandReviewMode.AutoReview };
                     }
                 }
+
+                // Without the lock nothing holds a script in the project, so the person decides, in every mode.
+                bool declined = mode == CommandReviewMode.AutoReview && !AgentPermissionPolicy.MatchesAllowList(command, sessionAllowList)
+                    && !StopsOnlyOwnedProcesses(command, isOwnedProcess ?? AgentProcessOwnership.IsOwned) && EvaluateAutoReviewDangerReason(command, scope) != null;
+                if (!declined && WindowsBox.UnlockedQuestion(scope) is { } question)
+                    return new AgentPermissionDecision(AgentPermission.Ask, question) { Unlocked = true, NoPush = mode == CommandReviewMode.AutoReview };
 
                 if (mode == CommandReviewMode.ManualReview)
                     return new AgentPermissionDecision(AgentPermission.Ask, "Review Every Command: waiting for your approval.");
@@ -280,10 +290,10 @@ namespace Malx_AI.Agent
                     return new AgentPermissionDecision(
                         AgentPermission.Deny,
                         $"Auto-Review declined this command because it {denyReason}."
-                        + (denyReason.Contains("processes", StringComparison.Ordinal) ? StopOwnProcessAdvice : string.Empty));
+                        + (OperatingSystem.IsWindows() && denyReason.Contains("processes", StringComparison.Ordinal) ? StopOwnProcessAdvice : string.Empty));
                 }
 
-                return new AgentPermissionDecision(AgentPermission.Allow, "Auto-Review: approved safe project command.");
+                return new AgentPermissionDecision(AgentPermission.Allow, "Auto-Review: approved safe project command.") { NoPush = true };
             }
 
             if (string.Equals(call.Tool, AgentToolNames.BrowserControl, StringComparison.OrdinalIgnoreCase))
@@ -325,9 +335,18 @@ namespace Malx_AI.Agent
 
         private static string? EvaluateAutoReviewDangerReason(string command, AgentScope scope)
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                bool unscoped = scope.EntireComputer || string.IsNullOrWhiteSpace(scope.RootPath);
+                return PosixCommandScope.RiskReason(command, unscoped, scope.RootPath);
+            }
+
             RiskRule? alwaysDanger = AutoDenyCommandRules.FirstOrDefault(r => r.Pattern.IsMatch(command));
             if (alwaysDanger != null)
                 return alwaysDanger.Reason;
+
+            if (GitCommands.FindsRisky(command))
+                return "runs a potentially destructive or remote-mutating git operation";
 
             if (OtherProcessKillRegex.IsMatch(command))
                 return "modifies system processes, services, or execution policy";
@@ -370,16 +389,36 @@ namespace Malx_AI.Agent
                 || string.Equals(host, "[::1]", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>The same as <see cref="CheckScope"/>, as a yes or no with the first place found.</summary>
+        public static bool ReferencesPathOutsideScope(string command, string scopeRoot, out string? offendingPath, Func<string, bool>? readableOutside = null, string? workingDirectory = null)
+        {
+            ScopeFinding? first = CheckScope(command, scopeRoot, readableOutside, workingDirectory).Findings.FirstOrDefault();
+            offendingPath = first == null ? null : first.Reach == ScopeReach.Unclear ? first.What + WindowsCommandScope.Unclear : first.What;
+            return first != null;
+        }
+
         /// <summary>
-        /// Checks whether a shell command references a filesystem path outside <paramref name="scopeRoot"/>.
+        /// Which places outside <paramref name="scopeRoot"/> a shell command would reach, or may.
         /// Read-only invocation of standard system/Program Files binaries is allowed unless paired with write/delete commands.
         /// </summary>
         /// <param name="readableOutside">Paths outside the scope the command may still read (files the user attached).</param>
-        public static bool ReferencesPathOutsideScope(string command, string scopeRoot, out string? offendingPath, Func<string, bool>? readableOutside = null)
+        /// <param name="workingDirectory">Where the command starts, when not the scope root.</param>
+        /// <param name="temp">The project's own temporary folder, where TEMP leads for the command.</param>
+        internal static CommandScopeVerdict CheckScope(string command, string scopeRoot, Func<string, bool>? readableOutside = null, string? workingDirectory = null, string? temp = null)
         {
-            offendingPath = null;
             if (string.IsNullOrWhiteSpace(command) || string.IsNullOrWhiteSpace(scopeRoot))
-                return false;
+                return CommandScopeVerdict.Inside;
+
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!OperatingSystem.IsWindows())
+            {
+                // The Mac's usual file system ignores case; Linux does not.
+                return PosixCommandScope.Check(
+                    command, scopeRoot, home,
+                    PosixCommandScope.DefaultResolveLink, readableOutside,
+                    AgentShellHost.Posix is { } shell ? shell.Variable : Environment.GetEnvironmentVariable, OperatingSystem.IsMacOS(),
+                    workingDirectory: workingDirectory, temp: temp);
+            }
 
             string normalizedRoot;
             try
@@ -388,75 +427,83 @@ namespace Malx_AI.Agent
             }
             catch
             {
-                return false;
+                return new([new ScopeFinding(scopeRoot, ScopeReach.Unclear)]);
             }
 
-            bool isDriveRootScope = normalizedRoot.Length == 2 && normalizedRoot[1] == ':';
-            string rootPrefix = isDriveRootScope ? normalizedRoot + "\\" : normalizedRoot + Path.DirectorySeparatorChar;
+            bool changesFiles = Regex.IsMatch(command, @"\b(Remove-Item|del|rm|rd|rmdir|Write|Set-Content|Add-Content|Out-File|Copy-Item|Move-Item)\b", RegexOptions.IgnoreCase);
+            // Installed programs may be started, and a file the user attached may be read by a command, never changed by one.
+            bool AllowedOutside(string path) =>
+                !changesFiles && (AllowedSystemExecutablePrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) && ClosedPlaces.At(path, home, all: false) == null
+                    || (readableOutside != null && !AgentChurn.CommandWrites(command) && readableOutside(path)));
 
-            bool IsInsideRoot(string candidateFullPath)
-            {
-                string clean = candidateFullPath.TrimEnd(Path.DirectorySeparatorChar);
-                return clean.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-                    || clean.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase);
-            }
+            // Follow what the command would do.
+            CommandScopeVerdict verdict = WindowsCommandScope.Check(
+                command, normalizedRoot, workingDirectory, new WindowsCommandScope.Context { AllowedOutside = AllowedOutside, Temp = temp }, out IReadOnlyCollection<string> visited, out IReadOnlyCollection<string> content);
 
-            foreach (Match match in WindowsAbsolutePathRegex.Matches(command))
+            // Then look for paths in its text once more, without the parts that are only a message or a pattern.
+            string text = content.OrderByDescending(part => part.Length).Aggregate(command, (rest, part) => rest.Replace(part, " ", StringComparison.Ordinal));
+            bool Inside(string full) => new[] { normalizedRoot, temp }.OfType<string>().Any(own =>
+                full.TrimEnd('\\').Equals(own.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || full.StartsWith(own.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+            var more = new List<ScopeFinding>();
+            if (WindowsBox.WhyRefused(command, normalizedRoot) is { } refused)
+                more.Add(new ScopeFinding(refused, ScopeReach.Unclear));
+            foreach (Match match in WindowsAbsolutePathRegex.Matches(text))
             {
                 string rawPath = match.Groups["path"].Value.TrimEnd('.', ',', ';', ')', ']', '}');
-                if (rawPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                    || rawPath.Contains("://", StringComparison.Ordinal))
+                if (rawPath.StartsWith("http", StringComparison.OrdinalIgnoreCase) || rawPath.Contains("://", StringComparison.Ordinal))
                     continue;
-
-                string full;
-                try
-                {
-                    full = Path.GetFullPath(rawPath);
-                }
-                catch
-                {
-                    offendingPath = rawPath;
-                    return true;
-                }
-
-                if (IsInsideRoot(full))
-                    continue;
-
-                // Allow invoking standard installed tool binaries (e.g. C:\Program Files\nodejs\node.exe)
-                // when not passing a destructive/write operation targeting those directories.
-                string lowered = full.ToLowerInvariant();
-                bool isSystemToolPath = AllowedSystemExecutablePrefixes.Any(p => lowered.StartsWith(p, StringComparison.Ordinal));
-                bool commandLooksLikeDestructive = Regex.IsMatch(command, @"\b(Remove-Item|del|rm|rd|rmdir|Write|Set-Content|Add-Content|Out-File|Copy-Item|Move-Item)\b", RegexOptions.IgnoreCase);
-                if (isSystemToolPath && !commandLooksLikeDestructive)
-                    continue;
-                // A file the user attached may be read by a command, never changed by one.
-                if (readableOutside != null && !commandLooksLikeDestructive && !AgentChurn.CommandWrites(command) && readableOutside(full))
-                    continue;
-
-                offendingPath = rawPath;
-                return true;
+                string? full = FullPath(rawPath);
+                if (full == null)
+                    more.Add(new ScopeFinding(rawPath, ScopeReach.Unclear));
+                else if (!Inside(full) && !AllowedOutside(full) && !verdict.Findings.Any(f => f.Path != null && f.Path.Equals(full.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+                    more.Add(new ScopeFinding(rawPath, ClosedPlaces.At(full, home, all: verdict.StaysInside) != null ? ScopeReach.Closed : ScopeReach.Outside, full.TrimEnd('\\')));
             }
-
-            foreach (Match match in RelativeEscapeRegex.Matches(command))
+            // A step up counts from wherever the command may stand by then.
+            foreach (Match match in RelativeEscapeRegex.Matches(text))
             {
                 string rel = match.Groups["rel"].Value;
-                try
-                {
-                    string resolved = Path.GetFullPath(Path.Combine(normalizedRoot, rel));
-                    if (!IsInsideRoot(resolved))
-                    {
-                        offendingPath = rel;
-                        return true;
-                    }
-                }
-                catch
-                {
-                    offendingPath = rel;
-                    return true;
-                }
+                if (visited.Append(normalizedRoot).All(folder => FullPath(Path.Combine(folder, rel)) is not { } full || !Inside(full)) && verdict.StaysInside)
+                    more.Add(new ScopeFinding(rel, ScopeReach.Outside, FullPath(Path.Combine(normalizedRoot, rel))));
             }
+            return verdict.With(more.Count == 0 ? CommandScopeVerdict.Inside : CommandScopeVerdict.Of(more, command, normalizedRoot));
+        }
 
-            return false;
+        private static string? FullPath(string path)
+        {
+            try
+            {
+                return Path.GetFullPath(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Why nobody can approve this command, or null when the user may.</summary>
+        internal static string? NeverRuns(CommandScopeVerdict verdict, AgentScope scope)
+        {
+            if (verdict.Closed is { } closed)
+                return $"'{closed.What}' leads to keys, saved sign-ins, browser data or Yardcat's own data, or hides what it does. No command may do that, and it cannot be approved. Do not look for another way there.";
+            // Files the user attached or named may be read by a command, never changed by one.
+            if (verdict.Findings.Select(f => f.Path ?? f.What).FirstOrDefault(scope.AllowsRead) is { } given)
+                return $"'{given}' was given to you to read, not change. Read it with read_file, and write results inside '{scope.RootPath}'.";
+            return null;
+        }
+
+        internal static string DescribeOffence(CommandScopeVerdict verdict, string root)
+        {
+            ScopeFinding first = verdict.Findings[0];
+            return DescribeOffence(first.Reach == ScopeReach.Unclear ? first.What + WindowsCommandScope.Unclear : first.What, root);
+        }
+
+        /// <summary>Tells the model why a command was refused, and what to do instead.</summary>
+        internal static string DescribeOffence(string? offending, string root)
+        {
+            if (WindowsCommandScope.IsUnclear(offending))
+                return $"'{offending![..^WindowsCommandScope.Unclear.Length]}' cannot be checked before it runs, so it might reach outside '{root}'. "
+                    + (OperatingSystem.IsWindows() ? "Use plain Windows PowerShell with paths written out inside that folder, or the file tools." : "Use a plainer command with paths written out inside that folder, or the file tools.");
+            return $"command references '{offending}', which is outside '{root}'.";
         }
     }
 }

@@ -490,7 +490,7 @@ namespace Malx_AI
             <meta charset="utf-8">
             <title>{{Html(title)}}</title>
             <style>
-            :root{--bg:#141312;--slide:#1E1B19;--edge:#3A342D;--ink:#F0EAE2;--dim:#B3A99C;--accent:#C79F52;}
+            :root{--bg:#121312;--slide:#191A19;--edge:#363836;--ink:#ECEDEA;--dim:#A3A6A0;--accent:#7FD05E;}
             *{box-sizing:border-box;}
             body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;}
             .deck{padding:12px;}
@@ -518,12 +518,12 @@ namespace Malx_AI
             .axis{stroke:var(--edge);stroke-width:1;}
             .bar-row{display:flex;align-items:center;gap:10px;}
             .controls{display:flex;align-items:center;gap:10px;margin-top:10px;}
-            button{background:#262220;color:var(--ink);border:1px solid var(--edge);border-radius:7px;
+            button{background:#242524;color:var(--ink);border:1px solid var(--edge);border-radius:7px;
               padding:6px 13px;font-size:12px;font-family:inherit;cursor:pointer;}
             button:hover{border-color:var(--accent);color:var(--accent);}
             .counter{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;}
-            .hint{color:#7D746A;font-size:11px;margin-left:auto;}
-            .notes{margin-top:10px;padding:11px 13px;background:#1B1917;border:1px solid var(--edge);
+            .hint{color:#8B8E88;font-size:11px;margin-left:auto;}
+            .notes{margin-top:10px;padding:11px 13px;background:#1C1D1C;border:1px solid var(--edge);
               border-left:3px solid var(--accent);border-radius:7px;color:var(--dim);font-size:12px;line-height:1.55;}
             .notes[hidden]{display:none;}
             .notes strong{color:var(--ink);display:block;margin-bottom:4px;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;}
@@ -576,7 +576,7 @@ namespace Malx_AI
             <meta charset="utf-8">
             <title>{{Html(title)}}</title>
             <style>
-            :root{--bg:#141312;--edge:#3A342D;--ink:#F0EAE2;--dim:#B3A99C;--accent:#C79F52;}
+            :root{--bg:#121312;--edge:#363836;--ink:#ECEDEA;--dim:#A3A6A0;--accent:#7FD05E;}
             body{margin:0;padding:22px 20px 32px;background:var(--bg);color:var(--ink);
               font-family:"Segoe UI",system-ui,sans-serif;line-height:1.55;}
             h1{font-size:22px;margin:0 0 6px;font-weight:600;letter-spacing:-0.01em;}

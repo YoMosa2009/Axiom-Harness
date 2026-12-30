@@ -67,6 +67,8 @@ namespace Malx_AI
         public DateTime Timestamp { get; set; }
         public List<string> AttachedImagePaths { get; set; } = new();
         public List<WorkplaceFileChange> FileChanges { get; set; } = new();
+        /// <summary>What Undo cannot put back from this run; null when it covers everything.</summary>
+        public string? UndoNote { get; set; }
         /// <summary>Model name shown in an agent card's header; null for other roles and older sessions.</summary>
         public string? ModelLabel { get; set; }
         /// <summary>On a user message that started an agent run: the run's undo record folder (its checkpoint).</summary>

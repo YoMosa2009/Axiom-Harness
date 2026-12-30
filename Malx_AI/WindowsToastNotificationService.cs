@@ -86,7 +86,7 @@ namespace Malx_AI
                 {
                     AppNotification notification = new AppNotificationBuilder()
                         .AddArgument("action", "focus-workplace")
-                        .AddText("Axiom Workplace")
+                        .AddText("Yardcat Workplace")
                         .AddText(message)
                         .SetAudioEvent(AppNotificationSoundEvent.Default)
                         .BuildNotification();
@@ -114,8 +114,8 @@ namespace Malx_AI
                 {
                     AppNotification notification = new AppNotificationBuilder()
                         .AddArgument("action", "focus-update")
-                        .AddText($"Axiom {versionTag} is available")
-                        .AddText("Open Axiom to download and install the update.")
+                        .AddText($"Yardcat {versionTag} is available")
+                        .AddText("Open Yardcat to download and install the update.")
                         .BuildNotification();
                     AppNotificationManager.Default.Show(notification);
                 }

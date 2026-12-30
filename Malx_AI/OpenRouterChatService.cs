@@ -123,7 +123,7 @@ namespace Malx_AI
 
         public OpenRouterKeyExhaustedException(bool isDailyLimit, bool isCustomEndpoint = false)
             : base(isCustomEndpoint
-                ? "Axiom's subscription or custom endpoint usage allowance is too low to continue. Check your balance or Usage tab in Settings, or switch to a local model."
+                ? "Yardcat's subscription or custom endpoint usage allowance is too low to continue. Check your balance or Usage tab in Settings, or switch to a local model."
                 : isDailyLimit
                 ? "Your OpenRouter API key has used up its free daily request quota. Cloud responses will resume when the quota resets (midnight UTC), or add credits at openrouter.ai to raise the limit."
                 : "Your OpenRouter API key is out of credits. Add credits at openrouter.ai or switch to a local model to continue.")
@@ -298,6 +298,7 @@ namespace Malx_AI
         private bool _customEndpointSupportsImageInput;
         private bool _customEndpointMetadataLoaded;
         private bool _customEndpointMetadataProbed;
+        private long? _customEndpointParameterCount;
         private bool _customEndpointContextWindowAdvertised;
         // Set only when the server's model list names reasoning_effort in supported_parameters.
         private bool _customEndpointSupportsReasoningEffort;
@@ -495,7 +496,7 @@ namespace Malx_AI
         {
             OpenRouterModelProfile profile = FindModelProfile(modelId) ?? SupportedModelProfiles[0];
             if (profile.IsManagedEndpoint)
-                return "Axiom subscription cloud model (DeepSeek V4.1 Flash 1017 via DigitalOcean) with 1M context, vision, and tool calling.";
+                return "Yardcat subscription cloud model (DeepSeek V4.1 Flash 1017 via DigitalOcean) with 1M context, vision, and tool calling.";
             return profile.IsCodeSpecialized
                 ? "Code-specialized cloud profile tuned for coding, agentic tool use, debugging, and built-in reasoning-aware execution."
                 : "General reasoning cloud profile tuned for tool outputs, structured context blocks, and direct execution-focused answers.";
@@ -671,6 +672,7 @@ namespace Malx_AI
                 _customEndpointContextWindowAdvertised = false;
                 _customEndpointSupportsReasoningEffort = false;
                 _customEndpointThinkingSwitchable = false;
+                _customEndpointParameterCount = null;
                 _customEndpointContextWindowTokens = CustomEndpointContextWindowTokens;
                 _customEndpointSupportsImageInput = CustomEndpointMetadataParser.LooksLikeVisionModel(nextModelId);
             }
@@ -697,6 +699,10 @@ namespace Malx_AI
         }
 
         public string CustomEndpointConfiguredModelId => _customEndpointModelId;
+
+        /// <summary>The size class of the model on the person's own server, or null when nothing tells it.</summary>
+        internal LocalModelCapabilityProfile? CustomEndpointCapability =>
+            LocalModelCapabilityProfile.ForServedModel(_customEndpointModelId, _customEndpointParameterCount);
 
         /// <summary>True when <paramref name="modelId"/> is served by the Hybrid Local endpoint.</summary>
         public bool IsCustomEndpointModel(string modelId) => FindModelProfile(modelId)?.IsCustomEndpoint == true;
@@ -1069,6 +1075,7 @@ namespace Malx_AI
                         string body = await ReadBodyWithTimeoutAsync(response, probeCancellation.Token);
                         metadata = CustomEndpointMetadataParser.Parse(body, _customEndpointModelId);
                         catalogRead |= probe.Server == "OpenAI-compatible catalog";
+                        _customEndpointParameterCount ??= metadata.ParameterCount;
                         if (metadata.SupportsReasoningEffort)
                             _customEndpointSupportsReasoningEffort = true;
                         if (metadata.ThinkingSwitchable)
@@ -1130,8 +1137,10 @@ namespace Malx_AI
                     if (response.StatusCode == HttpStatusCode.OK)
                     {
                         string body = await ReadBodyWithTimeoutAsync(response, catalogCancellation.Token);
-                        if (CustomEndpointMetadataParser.Parse(body, _customEndpointModelId).SupportsReasoningEffort)
+                        CustomEndpointMetadata listed = CustomEndpointMetadataParser.Parse(body, _customEndpointModelId);
+                        if (listed.SupportsReasoningEffort)
                             _customEndpointSupportsReasoningEffort = true;
+                        _customEndpointParameterCount ??= listed.ParameterCount;
                     }
                     attempts.Add($"models list -> {(int)response.StatusCode}");
                 }
@@ -1492,7 +1501,7 @@ namespace Malx_AI
             if (!HasCredentialForModel(requestedModelProfile.AliasId))
             {
                 throw new InvalidOperationException(requestedModelProfile.IsManagedEndpoint
-                    ? "Sign in to your Axiom account and enable your subscription in Settings > Cloud AI."
+                    ? "Sign in to your Yardcat account and enable your subscription in Settings > Cloud AI."
                     : requestedModelProfile.IsCustomEndpoint
                         ? "Configure a valid Custom Endpoint in Settings > Cloud AI."
                         : "A valid OpenRouter API key is required for this cloud model.");
@@ -1724,7 +1733,7 @@ namespace Malx_AI
             if (!HasCredentialForModel(requestedModelProfile.AliasId))
             {
                 throw new InvalidOperationException(requestedModelProfile.IsManagedEndpoint
-                    ? "Sign in to your Axiom account and enable your subscription in Settings > Cloud AI."
+                    ? "Sign in to your Yardcat account and enable your subscription in Settings > Cloud AI."
                     : requestedModelProfile.IsCustomEndpoint
                         ? "Configure a valid Custom Endpoint in Settings > Cloud AI."
                         : "A valid OpenRouter API key is required for this cloud model.");
@@ -2919,7 +2928,7 @@ namespace Malx_AI
                     || string.Equals(code, "sign_in_required", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(_customEndpointModelId, AxiomSubscriptionModel, StringComparison.OrdinalIgnoreCase))
                 {
-                    message = "Your Axiom account session is no longer active. Sign in again in Settings > Cloud AI.";
+                    message = "Your Yardcat account session is no longer active. Sign in again in Settings > Cloud AI.";
                     return true;
                 }
 

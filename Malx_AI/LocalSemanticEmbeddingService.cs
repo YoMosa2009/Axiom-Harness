@@ -19,8 +19,11 @@ namespace Malx_AI
     /// Place a free/local embedding GGUF in %LOCALAPPDATA%\Axiom\EmbeddingModels, or set
     /// AXIOM_EMBEDDING_MODEL to its full path. The app never calls a hosted embedding API.
     /// </summary>
-    public sealed class LocalSemanticEmbeddingService : IDisposable
+    public sealed partial class LocalSemanticEmbeddingService : IDisposable
     {
+        // The Linux and macOS build prepares the native library here, or says why this computer cannot run it (Axiom.Core).
+        static partial void BeforeLoad(ref string? blocked);
+
         private const int MaxCacheEntries = 4096;
         private const int MaxInputChars = 1800;
 
@@ -215,6 +218,14 @@ namespace Malx_AI
                 return false;
             }
 
+            string? blocked = null;
+            BeforeLoad(ref blocked);
+            if (blocked != null)
+            {
+                _unavailableReason = blocked;
+                return false;
+            }
+
             try
             {
                 var parameters = new ModelParams(modelPath)
@@ -224,12 +235,14 @@ namespace Malx_AI
                     Embeddings = true,
                     PoolingType = LLamaPoolingType.Mean,
                     AttentionType = LLamaAttentionType.NonCausal,
-                    UseMemorymap = true,
+                    LoadMode = LLamaLoadMode.MemoryMap,
                     BatchSize = 512,
                     UBatchSize = 512,
                     Threads = Math.Max(1, Environment.ProcessorCount / 2),
                     BatchThreads = Math.Max(1, Environment.ProcessorCount / 2)
                 };
+
+                GraphicsCards.Limit(parameters);
 
                 _weights = LLamaWeights.LoadFromFile(parameters);
                 _embedder = new LLamaEmbedder(_weights, parameters, logger: null);

@@ -25,9 +25,9 @@ namespace Malx_AI.ComputerUse
         private void ApplyThemeFill()
         {
             Color bright = (Application.Current?.TryFindResource("AccentBrightBrush") as SolidColorBrush)?.Color
-                ?? Color.FromRgb(0xF5, 0xD5, 0x91);
+                ?? Color.FromRgb(0xB5, 0xE8, 0x9A);
             Color deep = (Application.Current?.TryFindResource("PrimaryAccentBrush") as SolidColorBrush)?.Color
-                ?? Color.FromRgb(0xB8, 0x92, 0x4A);
+                ?? Color.FromRgb(0x6C, 0xC2, 0x4A);
             var fill = new LinearGradientBrush(bright, deep, new Point(0, 0), new Point(1, 1));
             fill.Freeze();
             Arrow.Fill = fill;

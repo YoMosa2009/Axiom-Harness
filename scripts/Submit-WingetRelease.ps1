@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Validates and submits or updates YoMosa2009.Axiom in microsoft/winget-pkgs for a published GitHub Release.
+  Validates and submits or updates YoMosa2009.Yardcat in microsoft/winget-pkgs for a published GitHub Release.
 
 .DESCRIPTION
   Runs New-WingetManifest.ps1 (using a local installer or downloading the GitHub Release asset for v<Version>),
@@ -59,7 +59,7 @@ if (-not $wingetCreateCmd) {
     throw "Windows Package Manager Manifest Creator (wingetcreate.exe) was not found. Install it with: winget install Microsoft.WingetCreate"
 }
 
-$installerName = "Axiom-Setup-v$Version-win-x64.exe"
+$installerName = "Yardcat-Setup-v$Version-win-x64.exe"
 $installerUrl = "https://github.com/$Repository/releases/download/v$Version/$installerName"
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("axiom-winget-" + [guid]::NewGuid().ToString("N"))
 $manifestDir = Join-Path $tempRoot "manifest"
@@ -93,7 +93,7 @@ try {
         Write-Warning "Installer Authenticode signature status is '$($sig.Status)'. Unsigned installers may be delayed or rejected during microsoft/winget-pkgs review."
     }
 
-    Write-Host "Generating WinGet manifest for YoMosa2009.Axiom $Version..." -ForegroundColor Cyan
+    Write-Host "Generating WinGet manifest for YoMosa2009.Yardcat $Version..." -ForegroundColor Cyan
     & powershell -NoProfile -ExecutionPolicy Bypass `
         -File (Join-Path $repoRoot "scripts\New-WingetManifest.ps1") `
         -Version $Version -InstallerPath $InstallerPath -OutputDir $manifestDir | Out-Null
@@ -125,18 +125,18 @@ try {
     $token = $token.Trim()
 
     if ($UpdateExisting) {
-        Write-Host "Submitting WinGet package update for YoMosa2009.Axiom $Version..." -ForegroundColor Cyan
-        & $wingetCreateCmd.Source update YoMosa2009.Axiom --version $Version --urls "$installerUrl|x64" --submit --token $token
+        Write-Host "Submitting WinGet package update for YoMosa2009.Yardcat $Version..." -ForegroundColor Cyan
+        & $wingetCreateCmd.Source update YoMosa2009.Yardcat --version $Version --urls "$installerUrl|x64" --submit --token $token
     }
     else {
-        Write-Host "Submitting WinGet package manifest for YoMosa2009.Axiom $Version..." -ForegroundColor Cyan
+        Write-Host "Submitting WinGet package manifest for YoMosa2009.Yardcat $Version..." -ForegroundColor Cyan
         & $wingetCreateCmd.Source submit --token $token $manifestDir
     }
     if ($LASTEXITCODE -ne 0) {
         throw "wingetcreate failed with exit code $LASTEXITCODE."
     }
 
-    Write-Host "WinGet pull request submitted for YoMosa2009.Axiom $Version." -ForegroundColor Green
+    Write-Host "WinGet pull request submitted for YoMosa2009.Yardcat $Version." -ForegroundColor Green
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {

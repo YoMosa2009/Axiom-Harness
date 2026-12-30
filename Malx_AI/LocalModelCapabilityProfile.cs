@@ -119,6 +119,21 @@ namespace Malx_AI
             return new LocalModelCapabilityProfile();
         }
 
+        /// <summary>
+        /// The size of a model on the person's own server: what the server reports, else what the model id says.
+        /// Null when neither tells, so an unmeasured model is never handicapped.
+        /// </summary>
+        public static LocalModelCapabilityProfile? ForServedModel(string? modelId, long? reportedParameters)
+        {
+            if (reportedParameters is > 0)
+                return FromParameterCount(reportedParameters.Value, "server");
+
+            // Below 100M an "m" in a server's model id is far more likely a context length ("-1m") than a size.
+            return TryParseParameterCount(modelId, out long count) && count >= 100_000_000
+                ? FromParameterCount(count, "model id")
+                : null;
+        }
+
         private static LocalModelCapabilityProfile FromParameterCount(long count, string evidence)
         {
             return new LocalModelCapabilityProfile
@@ -143,7 +158,7 @@ namespace Malx_AI
 
             Match match = Regex.Match(
                 text,
-                @"(?<![A-Za-z0-9])(?<value>\d+(?:[._]\d+)?|\d+)\s*(?<unit>[bm])\b",
+                @"(?<![A-Za-z0-9])[Ee]?(?<value>\d+(?:[._]\d+)?|\d+)\s*(?<unit>[bm])\b",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!match.Success)
                 return false;

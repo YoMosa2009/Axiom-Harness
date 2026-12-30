@@ -1,7 +1,9 @@
 name: Release
 
-# Publishes an OTA update whenever a merge to main carries a version that has no
-# GitHub Release yet. Merges that do not bump <Version> in Malx_AI.csproj are no-ops.
+# Publishes one release for Windows, Mac and Linux whenever a merge to main carries a version
+# that has no GitHub Release yet. Merges that do not bump <Version> in Malx_AI.csproj are no-ops.
+# The jobs for each system only build and test. The last job needs all of them, puts every file
+# into one draft, checks it and publishes it (scripts/release/publish_all.py): all systems or none.
 # Installed copies of Axiom pick the release up through the in-app updater.
 on:
   push:
@@ -13,10 +15,22 @@ on:
         required: false
         type: boolean
         default: false
+  # mac-test.yml calls it with "release-trial": everything is built and checked, nothing is published.
+  workflow_call:
+    inputs:
+      package_only:
+        required: true
+        type: boolean
+      releases:
+        description: "The repository whose releases the small update packages start from"
+        required: true
+        type: string
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
+
+env:
+  RELEASES: ${{ inputs.releases || github.repository }}
 
 # Never run two publishes at once; a queued run re-checks whether its version exists.
 concurrency:
@@ -24,27 +38,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  decide:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      package_only: ${{ steps.decide.outputs.package_only }}
+      version: ${{ steps.decide.outputs.version }}
+      previous: ${{ steps.previous.outputs.version }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Decide whether this version needs a release
         id: decide
         shell: powershell
         env:
-          EVENT_NAME: ${{ github.event_name }}
           PACKAGE_ONLY_INPUT: ${{ inputs.package_only }}
         run: |
           [xml]$project = Get-Content -LiteralPath Malx_AI\Malx_AI.csproj -Raw
           $version = (Select-Xml -Xml $project -XPath "//Project/PropertyGroup/Version" | Select-Object -First 1).Node.InnerText.Trim()
-          if ($env:EVENT_NAME -eq 'workflow_dispatch' -and $env:PACKAGE_ONLY_INPUT -eq 'true') {
-            Write-Host "Workflow dispatch dry run requested for v$version; building and signing without publishing."
+          if ($env:PACKAGE_ONLY_INPUT -eq 'true') {
+            Write-Host "Dry run requested for v$version; building and signing without publishing."
             "publish=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             "package_only=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -69,9 +85,32 @@ jobs:
           # publish (V1.9.14) right after deciding to publish. The decision is in the outputs.
           exit 0
 
+      # The version most people update from: the small update packages start there.
+      - name: Find the previous release
+        id: previous
+        if: steps.decide.outputs.publish == 'true'
+        shell: bash
+        run: |
+          tag=$(gh release list --repo "$RELEASES" --exclude-drafts --exclude-pre-releases --limit 10 --json tagName --jq '.[].tagName' | grep -vx "v${{ steps.decide.outputs.version }}" | head -1)
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write # Azure sign-in for code signing.
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Check Azure Artifact Signing configuration
         id: signing
-        if: steps.decide.outputs.publish == 'true'
         shell: powershell
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -115,21 +154,18 @@ jobs:
           exit 1
 
       - uses: actions/setup-dotnet@v4
-        if: steps.decide.outputs.publish == 'true'
         with:
           dotnet-version: 10.0.x
 
       - name: Check version surfaces
-        if: steps.decide.outputs.publish == 'true'
         shell: powershell
         run: .\scripts\Test-VersionConsistency.ps1
 
       - name: Test and prepare release folder
-        if: steps.decide.outputs.publish == 'true'
         shell: powershell
         env:
-          PACKAGE_ONLY_FLAG: ${{ steps.decide.outputs.package_only }}
-          AXIOM_REQUIRE_OAUTH_BUILTINS: ${{ steps.decide.outputs.package_only == 'true' && '0' || '1' }}
+          PACKAGE_ONLY_FLAG: ${{ needs.decide.outputs.package_only }}
+          AXIOM_REQUIRE_OAUTH_BUILTINS: ${{ needs.decide.outputs.package_only == 'true' && '0' || '1' }}
           AXIOM_BUILTIN_GOOGLE_CLIENT_ID: ${{ secrets.AXIOM_BUILTIN_GOOGLE_CLIENT_ID }}
           AXIOM_BUILTIN_GOOGLE_CLIENT_SECRET: ${{ secrets.AXIOM_BUILTIN_GOOGLE_CLIENT_SECRET }}
           AXIOM_BUILTIN_GITHUB_CLIENT_ID: ${{ secrets.AXIOM_BUILTIN_GITHUB_CLIENT_ID }}
@@ -149,7 +185,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Azure Login (OIDC)
-        if: steps.decide.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true'
+        if: steps.signing.outputs.enabled == 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -157,27 +193,29 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Sign Axiom executables
-        if: steps.decide.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true'
+        if: steps.signing.outputs.enabled == 'true'
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
           files: |
-            ${{ runner.temp }}\Axiom-Updates\Axiom-v${{ steps.decide.outputs.version }}\Malx_AI.exe
-            ${{ runner.temp }}\Axiom-Updates\Axiom-v${{ steps.decide.outputs.version }}\Malx_AI.dll
+            ${{ runner.temp }}\Axiom-Updates\Axiom-v${{ needs.decide.outputs.version }}\Malx_AI.exe
+            ${{ runner.temp }}\Axiom-Updates\Axiom-v${{ needs.decide.outputs.version }}\Malx_AI.dll
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
       - name: Verify executable signatures
-        if: steps.decide.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true'
+        if: steps.signing.outputs.enabled == 'true'
         shell: powershell
         run: |
-          $root = "$env:RUNNER_TEMP\Axiom-Updates\Axiom-v${{ steps.decide.outputs.version }}"
-          # "Axiom Harness.exe" is the same launcher as Malx_AI.exe; copy the signed one over it.
-          Copy-Item -LiteralPath (Join-Path $root 'Malx_AI.exe') -Destination (Join-Path $root 'Axiom Harness.exe') -Force
-          foreach ($name in @('Axiom Harness.exe', 'Malx_AI.exe', 'Malx_AI.dll')) {
+          $root = "$env:RUNNER_TEMP\Axiom-Updates\Axiom-v${{ needs.decide.outputs.version }}"
+          # The other two names are the same launcher as Malx_AI.exe; copy the signed one over them.
+          foreach ($name in @('Yardcat.exe', 'Axiom Harness.exe')) {
+            Copy-Item -LiteralPath (Join-Path $root 'Malx_AI.exe') -Destination (Join-Path $root $name) -Force
+          }
+          foreach ($name in @('Yardcat.exe', 'Axiom Harness.exe', 'Malx_AI.exe', 'Malx_AI.dll')) {
             $path = Join-Path $root $name
             $sig = Get-AuthenticodeSignature -LiteralPath $path
             if ($sig.Status -ne 'Valid') {
@@ -186,10 +224,9 @@ jobs:
           }
 
       - name: Finalize signed ZIP and build Windows installer
-        if: steps.decide.outputs.publish == 'true'
         shell: powershell
         env:
-          PACKAGE_ONLY_FLAG: ${{ steps.decide.outputs.package_only }}
+          PACKAGE_ONLY_FLAG: ${{ needs.decide.outputs.package_only }}
         run: |
           $params = @{
             OutputRoot                = "$env:RUNNER_TEMP\Axiom-Updates"
@@ -203,71 +240,227 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Sign Windows installer
-        if: steps.decide.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true'
+        if: steps.signing.outputs.enabled == 'true'
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
-          files: ${{ runner.temp }}\Axiom-Updates\Axiom-Setup-v${{ steps.decide.outputs.version }}-win-x64.exe
+          files: ${{ runner.temp }}\Axiom-Updates\Yardcat-Setup-v${{ needs.decide.outputs.version }}-win-x64.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
-      - name: Publish GitHub Release
-        if: steps.decide.outputs.publish == 'true'
+      - name: Write the release notes
         shell: powershell
         env:
-          PACKAGE_ONLY_FLAG: ${{ steps.decide.outputs.package_only }}
           SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
         run: |
           $params = @{
             OutputRoot          = "$env:RUNNER_TEMP\Axiom-Updates"
             Repository          = '${{ github.repository }}'
             PublishPreparedOnly = $true
+            PackageOnly         = $true
           }
           if ($env:SIGNING_ENABLED -eq 'true') {
             $params['Signed'] = $true
           }
-          if ($env:PACKAGE_ONLY_FLAG -eq 'true') {
-            $params['PackageOnly'] = $true
-          }
           .\scripts\Publish-GitHubRelease.ps1 @params
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = "$env:RUNNER_TEMP\Axiom-Updates"
+          Copy-Item -LiteralPath "$root\Axiom-v${{ needs.decide.outputs.version }}-release-notes.md" -Destination "$root\release-notes.md"
 
       # Best effort: installed copies on the previous version download only the changed files.
       # If anything here fails the release is unaffected; clients use the full ZIP.
-      - name: Add delta update package from the previous release
-        if: steps.decide.outputs.publish == 'true' && steps.decide.outputs.package_only != 'true'
+      - name: Make the small update package from the previous release
+        if: needs.decide.outputs.previous != ''
         continue-on-error: true
         shell: powershell
         run: |
-          $version = '${{ steps.decide.outputs.version }}'
-          $repo = '${{ github.repository }}'
+          $version = '${{ needs.decide.outputs.version }}'
+          $previousVersion = '${{ needs.decide.outputs.previous }}'
           $root = "$env:RUNNER_TEMP\Axiom-Updates"
-          $previousTag = (gh release list --repo $repo --exclude-drafts --exclude-pre-releases --limit 10 --json tagName --jq '.[].tagName') |
-            Where-Object { $_ -ne "v$version" } | Select-Object -First 1
-          if (-not $previousTag) { Write-Host "No previous release; no delta."; exit 0 }
-          $previousVersion = $previousTag.TrimStart('v')
           $baseDir = "$env:RUNNER_TEMP\delta-base"
           $newDir = "$env:RUNNER_TEMP\delta-new"
           New-Item -ItemType Directory -Force -Path $baseDir, $newDir | Out-Null
-          gh release download $previousTag --repo $repo --pattern "Axiom-v$previousVersion-win-x64-clean.zip" --dir $baseDir
-          if ($LASTEXITCODE -ne 0) { throw "Could not download the $previousTag ZIP." }
+          gh release download "v$previousVersion" --repo $env:RELEASES --pattern "Axiom-v$previousVersion-win-x64-clean.zip" --dir $baseDir
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the v$previousVersion ZIP." }
           Expand-Archive -LiteralPath "$baseDir\Axiom-v$previousVersion-win-x64-clean.zip" -DestinationPath "$baseDir\x" -Force
           Expand-Archive -LiteralPath "$root\Axiom-v$version-win-x64-clean.zip" -DestinationPath "$newDir\x" -Force
-          $delta = .\scripts\New-DeltaPackage.ps1 -NewPayload "$newDir\x" -BasePayload "$baseDir\x" -BaseVersion $previousVersion -TargetVersion $version -OutputDirectory $root | Select-Object -Last 1
-          gh release upload "v$version" $delta --repo $repo
-          if ($LASTEXITCODE -ne 0) { throw "Uploading the delta failed." }
+          .\scripts\New-DeltaPackage.ps1 -NewPayload "$newDir\x" -BasePayload "$baseDir\x" -BaseVersion $previousVersion -TargetVersion $version -OutputDirectory $root
 
-      - name: Keep package for inspection
-        if: steps.decide.outputs.publish == 'true' && always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: Axiom-v${{ steps.decide.outputs.version }}-package
+          name: release-windows
           path: |
             ${{ runner.temp }}/Axiom-Updates/*.zip
             ${{ runner.temp }}/Axiom-Updates/*.exe
-            ${{ runner.temp }}/Axiom-Updates/*.md
-          if-no-files-found: ignore
+            ${{ runner.temp }}/Axiom-Updates/*.axdelta
+            ${{ runner.temp }}/Axiom-Updates/release-notes.md
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
+
+  # Mac and Linux: the same script on both, each on its own system.
+  unix:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac, os: macos-15, runtimes: osx-arm64 osx-x64 }
+          - { name: linux, os: ubuntu-24.04, runtimes: linux-x64 linux-musl-x64 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      NUGET_PACKAGES: ${{ github.workspace }}/.cache/nuget
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      AVALONIA_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the packages
+        env:
+          GATEWAY: ${{ secrets.AXIOM_BUILTIN_MANAGED_GATEWAY_URL }}
+          GITHUB_APP: ${{ secrets.AXIOM_BUILTIN_GITHUB_CLIENT_ID }}
+          REQUIRE_BUILTINS: ${{ needs.decide.outputs.package_only == 'true' && '0' || '1' }}
+          RUNTIMES: ${{ matrix.runtimes }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          PREVIOUS: ${{ needs.decide.outputs.previous }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/release/build_unix.py "$VERSION" "$PREVIOUS" $RUNTIMES
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: .out/release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # The Mac runs its tests in two halves: together they were too much for one of GitHub's Macs.
+  unix-tests:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-tests, os: macos-15, run: sh scripts/limac/mac-test.sh "$RUNNER_TEMP/results" tests }
+          - { name: mac-sandbox, os: macos-15, run: sh scripts/limac/mac-test.sh "$RUNNER_TEMP/results" sandbox }
+          - { name: linux-tests, os: ubuntu-24.04, run: sh scripts/release/linux-tests.sh "$RUNNER_TEMP/results" }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: ${{ matrix.run }}
+      # Those scripts report and go on; here a failed test stops the release.
+      - run: python3 scripts/release/check_tests.py "$RUNNER_TEMP/results/core-tests.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.name }}
+          path: ${{ runner.temp }}/results
+          retention-days: 3
+
+  # The exact files of this run, before anybody can get them: published versions update to them, as installed copies do.
+  # Until the first joint release, the published Mac and Linux version is the test version 1.18.0.10.
+  update-windows:
+    needs: [decide, windows]
+    if: needs.decide.outputs.previous != ''
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [full, delta, setup, installed]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: ${{ runner.temp }}/new
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM: ${{ needs.decide.outputs.previous }}
+          TO: ${{ needs.decide.outputs.version }}
+        run: |
+          $new = Join-Path $env:RUNNER_TEMP 'found'; New-Item -ItemType Directory $new | Out-Null
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'new') -Recurse -File | Move-Item -Destination $new
+          gh release download "v$env:FROM" --repo $env:RELEASES --dir "$env:RUNNER_TEMP/old" --pattern '*win-x64*'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./scripts/release/update-test/test.ps1 -Kind '${{ matrix.kind }}' -Old "$env:RUNNER_TEMP/old" -New $new -From $env:FROM -To $env:TO
+
+  update-mac:
+    needs: [decide, unix]
+    if: needs.decide.outputs.previous != ''
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-mac
+          path: .out/trial
+      - run: sh scripts/limac/mac-test.sh "$RUNNER_TEMP/results" published
+        env:
+          VERSION: ${{ needs.decide.outputs.previous == '1.18.0' && '1.18.0.10' || needs.decide.outputs.previous }}
+          NEXT: ${{ needs.decide.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-update-mac
+          path: ${{ runner.temp }}/results
+          retention-days: 3
+
+  update-linux:
+    needs: [decide, unix]
+    if: needs.decide.outputs.previous != ''
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/linux-test.yml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ needs.decide.outputs.previous == '1.18.0' && '1.18.0.10' || needs.decide.outputs.previous }}
+      next: ${{ needs.decide.outputs.version }}
+      trial: ${{ github.run_id }}
+
+  publish:
+    needs: [decide, windows, unix, unix-tests, update-windows, update-mac, update-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: files
+      - name: Publish everything together
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+          CHECK_ONLY: ${{ needs.decide.outputs.package_only == 'true' && '--check-only' || '' }}
+        run: |
+          python3 -m unittest discover -s scripts/release
+          python3 scripts/release/publish_all.py files "$VERSION" "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" $CHECK_ONLY

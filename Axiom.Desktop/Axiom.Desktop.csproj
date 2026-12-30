@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Axiom for Linux and macOS. The Windows edition is Malx_AI (WPF). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Axiom</AssemblyName>
+    <RootNamespace>Axiom.Desktop</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- One version for every system: the Windows project's. -->
+    <Version Condition="'$(Version)' == ''">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../Malx_AI/Malx_AI.csproj')), '(?&lt;=&lt;Version&gt;)[^&lt;]+'))</Version>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Test builds only: -p:DevScript=true adds DevScript.cs, which drives the app without mouse or keyboard. -->
+    <DefineConstants Condition="'$(DevScript)' == 'true'">$(DefineConstants);DEV_SCRIPT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="AxiomRuntime" Value="$(RuntimeIdentifier)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <ProjectReference Include="..\Axiom.Core\Axiom.Core.csproj" />
+  </ItemGroup>
+  <!-- Test builds only, to compare: Avalonia's native Wayland backend (MIT, experimental). Users get X11, through XWayland
+       on a Wayland desktop. -->
+  <ItemGroup Condition="'$(DevScript)' == 'true'">
+    <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiom.Core.Tests" />
+    <AvaloniaResource Include="..\Malx_AI\Assets\Fonts\Geist-*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Malx_AI\Assets\AxiomLogo.png" Link="Assets\AxiomLogo.png" />
+    <AvaloniaResource Include="..\Malx_AI\Assets\AxiomAppIcon.png" Link="Assets\AxiomAppIcon.png" />
+    <Content Include="..\Malx_AI\Assets\Fonts\*.woff2;..\Malx_AI\Assets\Fonts\OFL.txt" Link="Assets\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Malx_AI\KaTeX\*.*" Link="KaTeX\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- three.js (MIT, its licence beside it) for 3D artifacts in the offline Canvas. -->
+    <Content Include="..\Malx_AI\Assets\vendor\**" Link="Assets\vendor\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Native llama.cpp for local models: CPU everywhere (Metal is inside the macOS arm64 build), Vulkan on Linux x64.
+       Windows ships CUDA 12; its Linux build is a 194 MB download for every user, Vulkan is 19 MB and also drives AMD cards.
+       The Vulkan package's build file copies its Linux files into any other system's build, hence the condition. -->
+  <ItemGroup>
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="1.1.2" />
+    <PackageReference Include="LLamaSharp.Backend.Vulkan.Linux" Version="1.1.2" Condition="'$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == 'linux-x64'" />
+  </ItemGroup>
+  <!-- Voice typing: Whisper's native libraries. Its build files copy every system's (Windows too) into any build, so the target
+       below keeps the one being built. Vulkan and the no-AVX fallback exist for x64 only. The packages have no musl build: package.py makes one
+       (scripts/limac/whisper_musl.py). -->
+  <ItemGroup>
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.NoAvx" Version="1.9.1" Condition="'$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == 'linux-x64'" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" Condition="'$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == 'linux-x64'" />
+  </ItemGroup>
+  <Target Name="KeepOwnSpeechLibraries" BeforeTargets="AssignTargetPaths" Condition="'$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <_SpeechSystem>$(RuntimeIdentifier.Replace('osx-', 'macos-'))/</_SpeechSystem>
+    </PropertyGroup>
+    <ItemGroup>
+      <None Remove="@(None)" Condition="$([System.String]::new('%(None.Identity)').Contains('whisper')) And !$([System.String]::new('%(None.TargetPath)').Contains('$(_SpeechSystem)'))" />
+    </ItemGroup>
+  </Target>
+  <!-- The Windows build's speech models (Malx_AI.csproj, IncludeSpeechModel), from where it keeps them; package.py fetches them
+       when they are not there. -->
+  <PropertyGroup>
+    <SpeechModelDir Condition="'$(SpeechModelDir)' == ''">$(MSBuildProjectDirectory)/../Malx_AI/obj/speech-model</SpeechModelDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(SpeechModelDir)/ggml-*.bin" Link="Assets/SpeechModels/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The embedding model for retrieval, from where the Windows build takes it (git-ignored; MIT, BAAI bge-small-en-v1.5). -->
+  <PropertyGroup>
+    <EmbeddingModelDir Condition="'$(EmbeddingModelDir)' == ''">$(MSBuildProjectDirectory)/../Malx_AI/EmbeddingModels</EmbeddingModelDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(EmbeddingModelDir)/**/*.gguf;$(EmbeddingModelDir)/**/LICENSE*;$(EmbeddingModelDir)/**/NOTICE*;$(EmbeddingModelDir)/**/*.md" Link="EmbeddingModels/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

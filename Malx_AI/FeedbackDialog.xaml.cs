@@ -7,14 +7,6 @@ using System.Windows.Input;
 
 namespace Malx_AI
 {
-    /// <summary>The facts about this install that a feedback report can carry.</summary>
-    internal sealed record FeedbackContext(
-        string AppVersion,
-        string WindowsVersion,
-        string HardwareSummary,
-        string InferenceMode,
-        string RecentErrorLog);
-
     /// <summary>
     /// "Send feedback / report a problem" from Settings › General. Sends directly when
     /// <see cref="FeedbackDelivery"/> is set up, and otherwise (or on failure) opens a ready email.
@@ -61,7 +53,7 @@ namespace Malx_AI
 
             (MessageLabel.Text, MessagePlaceholder.Text) = SelectedKind switch
             {
-                FeedbackKind.Idea => ("What would make Axiom better?", "Describe the feature or change, and what it would help you do."),
+                FeedbackKind.Idea => ("What would make Yardcat better?", "Describe the feature or change, and what it would help you do."),
                 FeedbackKind.Other => ("Your message", "Questions, praise, anything else."),
                 _ => ("What happened?", "Describe what you were doing and what went wrong. Steps to repeat it help a lot.")
             };

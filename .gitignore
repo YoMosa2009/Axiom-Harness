@@ -63,3 +63,14 @@ VERSIONING.md
 .github/agents/
 docs/*.md
 tools/axsim/*.md
+
+# Port to Linux and macOS: local caches, test profiles, the Linux test image and published test builds
+/.cache/
+/.out/
+/PROGRESS.md
+/PORTING.md
+
+__pycache__/
+
+# What the WPF build writes while it runs
+*_wpftmp.csproj

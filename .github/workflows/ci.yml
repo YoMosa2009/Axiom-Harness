@@ -1,7 +1,7 @@
 name: CI
 
-# Builds and tests every pull request on Windows, since the app is WPF/WinAppSDK and
-# cannot be built or tested on Linux.
+# Builds and tests every pull request: the Windows app on Windows (it is WPF/WinAppSDK), and
+# the Mac and Linux app on those systems. A change to shared code must pass on all three.
 on:
   pull_request:
   workflow_dispatch:
@@ -14,6 +14,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Mac runs its tests in two halves: together they were too much for one of GitHub's Macs.
+        include:
+          - { name: mac-tests, os: macos-15, run: sh scripts/limac/mac-test.sh "$RUNNER_TEMP/results" tests }
+          - { name: mac-sandbox, os: macos-15, run: sh scripts/limac/mac-test.sh "$RUNNER_TEMP/results" sandbox }
+          - { name: linux-tests, os: ubuntu-24.04, run: sh scripts/release/linux-tests.sh "$RUNNER_TEMP/results" }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Release scripts
+        run: python3 -m unittest discover -s scripts/release
+      - name: Phone page
+        run: node --test scripts/limac/phone-text.test.mjs
+      - name: Build app
+        run: dotnet build Axiom.Desktop -c Release
+      - name: Test
+        run: ${{ matrix.run }}
+      # Those scripts report and go on; here a failed test fails the check.
+      - run: python3 scripts/release/check_tests.py "$RUNNER_TEMP/results/core-tests.txt"
+
   build-test:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -30,6 +58,13 @@ jobs:
 
       - name: Test
         run: dotnet test Malx_AI.Tests\Malx_AI.Tests.csproj -c Release -p:UseSharedCompilation=false -nodeReuse:false
+
+      # What only the Windows lock can stop, with one of the runner's JDKs.
+      - name: Java and Git in the Windows lock
+        shell: powershell
+        run: |
+          dotnet build Axiom.Core.Tests\Axiom.Core.Tests.csproj -c Release -p:UseSharedCompilation=false -nodeReuse:false
+          & Axiom.Core.Tests\bin\Release\net10.0\Axiom.Core.Tests.exe -class Axiom.Core.Tests.JavaBoxTests -class Axiom.Core.Tests.WindowsBoxTests
 
       - name: Build app
         run: dotnet build Malx_AI\Malx_AI.csproj -c Release -r win-x64 -p:UseSharedCompilation=false -nodeReuse:false

@@ -19,7 +19,8 @@ namespace Malx_AI
         IReadOnlyList<string> Removed,
         IReadOnlyList<string> Skipped,
         IReadOnlyList<string> MissingCheckpoints,
-        int RunsUndone);
+        int RunsUndone,
+        IReadOnlyList<string>? NotCovered = null);
 
     /// <summary>
     /// Checkpoints and rewind for Workplace: every user message that started an Agent Access run
@@ -57,6 +58,7 @@ namespace Malx_AI
             var removed = new List<string>();
             var skipped = new List<string>();
             var missing = new List<string>();
+            var notes = new List<string>();
             int runs = 0;
             foreach (string root in rootsNewestFirst)
             {
@@ -74,12 +76,13 @@ namespace Malx_AI
                 restored.AddRange(result.Restored.Where(p => !restored.Contains(p, StringComparer.OrdinalIgnoreCase)));
                 removed.AddRange(result.Removed);
                 skipped.AddRange(result.Skipped);
+                notes.AddRange((result.NotCovered ?? []).Where(note => !notes.Contains(note)));
             }
 
             // A file an older run created and a newer one edited is "restored" then "removed":
             // report where it ended up.
             restored.RemoveAll(p => removed.Contains(p, StringComparer.OrdinalIgnoreCase));
-            return new RewindFileResult(restored, removed, skipped, missing, runs);
+            return new RewindFileResult(restored, removed, skipped, missing, runs, notes);
         }
 
         /// <summary>The note the user sees after a rewind, and the model reads in the history.</summary>
@@ -118,8 +121,10 @@ namespace Malx_AI
                 if (files.Skipped.Count > 8)
                     text.Append($"\n- and {files.Skipped.Count - 8} more");
             }
+            if (files.NotCovered is { Count: > 0 } notes)
+                text.Append("\n\nNot undone:\n- ").Append(string.Join("\n- ", notes));
             if (files.MissingCheckpoints.Count > 0)
-                text.Append($"\n\n{files.MissingCheckpoints.Count} older run{(files.MissingCheckpoints.Count == 1 ? "'s" : "s'")} backups were already cleaned up (Axiom keeps them for two weeks), so those files were not changed.");
+                text.Append($"\n\n{files.MissingCheckpoints.Count} older run{(files.MissingCheckpoints.Count == 1 ? "'s" : "s'")} backups were already cleaned up (Yardcat keeps them for two weeks), so those files were not changed.");
             text.Append("\n\nThe versions the agent wrote are kept in each run's \"undone\" folder under AgentBackups.");
             return text.ToString();
         }

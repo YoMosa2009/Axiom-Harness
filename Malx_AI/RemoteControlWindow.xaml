@@ -1,0 +1,40 @@
+<Window x:Class="Malx_AI.RemoteControlWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Remote Control" FontFamily="{DynamicResource AppUiFont}" Width="380" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        WindowStyle="None" AllowsTransparency="True" ShowInTaskbar="False"
+        Background="Transparent" Foreground="{DynamicResource NotebookTextBrush}">
+    <Border Background="{DynamicResource NotebookBackgroundBrush}" BorderBrush="{DynamicResource NotebookBorderBrush}" BorderThickness="1" CornerRadius="12">
+        <StackPanel>
+            <Grid Background="Transparent" Height="34" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <TextBlock Text="Remote Control" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource DarkSecondaryBrush}" VerticalAlignment="Center" Margin="16,0,40,0"/>
+                <Button Content="×" Click="Close_Click" IsCancel="True" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Width="30" Height="28" Margin="0,0,6,0" FontSize="14" Style="{StaticResource SubtleButtonStyle}"
+                        Background="Transparent" BorderBrush="Transparent" Foreground="{DynamicResource DarkSecondaryBrush}" ToolTip="Close this window. Remote Control stays on."/>
+            </Grid>
+            <StackPanel Margin="22,6,22,20">
+                <TextBlock x:Name="Problem" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <StackPanel x:Name="CodePart">
+                    <!-- Black on white in every theme: cameras need the contrast. -->
+                    <Border x:Name="CodeCard" Width="244" Height="244" CornerRadius="12" Background="White" HorizontalAlignment="Center" AutomationProperties.Name="QR code for the phone">
+                        <Viewbox Margin="2"><Canvas x:Name="CodeBox"><Path x:Name="Code" Fill="#161716"/></Canvas></Viewbox>
+                    </Border>
+                    <TextBlock x:Name="ScanText" FontSize="13" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                </StackPanel>
+                <TextBlock x:Name="CodeLine" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource DarkSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
+                <DockPanel x:Name="NetworkPart" Margin="0,12,0,0">
+                    <TextBlock Text="Network" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="Networks" FontSize="12" SelectionChanged="Networks_SelectionChanged" AutomationProperties.Name="Network"/>
+                </DockPanel>
+                <StackPanel x:Name="PhoneList" Margin="0,12,0,0"/>
+                <TextBlock x:Name="TrustText" FontSize="11.5" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                <Grid Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Button x:Name="NewCodeButton" Click="NewCode_Click" Height="32" Style="{StaticResource SubtleButtonStyle}"/>
+                    <Button x:Name="OffButton" Grid.Column="2" Click="Off_Click" Height="32" Style="{StaticResource SubtleButtonStyle}"/>
+                </Grid>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

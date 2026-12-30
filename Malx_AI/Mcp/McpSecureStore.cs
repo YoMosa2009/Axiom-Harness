@@ -24,11 +24,15 @@ namespace Malx_AI.Mcp
             PropertyNamingPolicy = null // keep PascalCase property names stable
         };
 
-        private static string SideCarPath => Path.Combine(AppDataPaths.Root, "mcp_connector_state.dpapi");
+        private readonly string? _ownName;
 
-        public McpSecureStore(DatabaseService? database)
+        private string SideCarPath => Path.Combine(AppDataPaths.Root, (_ownName ?? "mcp_connector_state") + ".dpapi");
+
+        /// <summary>A name gives a second store next to the connectors' own, for the user's own servers.</summary>
+        public McpSecureStore(DatabaseService? database, string? name = null)
         {
             _database = database;
+            _ownName = name;
         }
 
         public McpConnectorStateFile Load()
@@ -37,8 +41,8 @@ namespace Malx_AI.Mcp
             McpConnectorStateFile fromDb = TryLoadFromDatabase();
             McpConnectorStateFile fromFile = TryLoadFromSideCar();
 
-            int dbCount = fromDb.Tokens?.Count ?? 0;
-            int fileCount = fromFile.Tokens?.Count ?? 0;
+            int dbCount = (fromDb.Tokens?.Count ?? 0) + (fromDb.OwnServers?.Count ?? 0);
+            int fileCount = (fromFile.Tokens?.Count ?? 0) + (fromFile.OwnServers?.Count ?? 0);
 
             McpConnectorStateFile chosen;
             if (fileCount > dbCount)
@@ -46,7 +50,7 @@ namespace Malx_AI.Mcp
             else if (dbCount > 0)
                 chosen = fromDb;
             else
-                chosen = fromFile.Tokens?.Count > 0 ? fromFile : fromDb;
+                chosen = fileCount > 0 ? fromFile : fromDb;
 
             chosen.Tokens ??= new Dictionary<string, McpTokenBundle>(StringComparer.OrdinalIgnoreCase);
 
@@ -86,7 +90,7 @@ namespace Malx_AI.Mcp
             {
                 try
                 {
-                    _database.SaveSetting(StateSettingKey, protectedPayload);
+                    _database.SaveSetting(_ownName ?? StateSettingKey, protectedPayload);
                 }
                 catch (Exception ex)
                 {
@@ -103,6 +107,8 @@ namespace Malx_AI.Mcp
 
             try
             {
+                if (_ownName != null)
+                    return DeserializeProtected(_database.GetSetting(_ownName));
                 string stored = _database.GetSetting(StateSettingKey);
                 // Migrate from v1 key if present.
                 if (string.IsNullOrWhiteSpace(stored))

@@ -26,19 +26,19 @@ namespace Malx_AI
             .UseAdvancedExtensions()
             .Build();
 
-        private static readonly Brush TextBrush = FrozenBrush(0xED, 0xE8, 0xE3);
-        private static readonly Brush SecondaryBrush = FrozenBrush(0xB8, 0xB0, 0xA6);
-        private static readonly Brush HeadingGoldBrush = FrozenBrush(0xF5, 0xE6, 0xC8);
-        private static readonly Brush SubHeadingBrush = FrozenBrush(0xD8, 0xB5, 0x6B);
-        private static readonly Brush CodeBackgroundBrush = FrozenBrush(0x16, 0x15, 0x13);
-        private static readonly Brush InlineCodeBackgroundBrush = FrozenBrush(0x28, 0x25, 0x22);
-        private static readonly Brush InlineCodeForegroundBrush = FrozenBrush(0xF5, 0xD5, 0x91);
-        private static readonly Brush CodeBorderBrush = FrozenBrush(0x30, 0x2D, 0x2A);
-        private static readonly Brush TableHeaderBrush = FrozenBrush(0x26, 0x23, 0x20);
-        private static readonly Brush TableAltRowBrush = FrozenBrush(0x1F, 0x1D, 0x1B);
-        private static readonly Brush TableRowDividerBrush = FrozenBrush(0x28, 0x25, 0x22);
-        private static readonly Brush QuoteBackgroundBrush = FrozenBrush(0x1E, 0x1C, 0x1A);
-        private static readonly Brush QuoteBorderBrush = FrozenBrush(0xB8, 0x92, 0x4A);
+        private static readonly Brush TextBrush = FrozenBrush(0xED, 0xF0, 0xE6);
+        private static readonly Brush SecondaryBrush = FrozenBrush(0xAD, 0xB5, 0xA1);
+        private static readonly Brush HeadingBrush = FrozenBrush(0xE4, 0xF3, 0xD8);
+        private static readonly Brush SubHeadingBrush = FrozenBrush(0x8F, 0xD4, 0x72);
+        private static readonly Brush CodeBackgroundBrush = FrozenBrush(0x19, 0x1C, 0x13);
+        private static readonly Brush InlineCodeBackgroundBrush = FrozenBrush(0x28, 0x2E, 0x20);
+        private static readonly Brush InlineCodeForegroundBrush = FrozenBrush(0xB5, 0xE8, 0x9A);
+        private static readonly Brush CodeBorderBrush = FrozenBrush(0x2F, 0x36, 0x27);
+        private static readonly Brush TableHeaderBrush = FrozenBrush(0x21, 0x26, 0x1A);
+        private static readonly Brush TableAltRowBrush = FrozenBrush(0x1D, 0x21, 0x17);
+        private static readonly Brush TableRowDividerBrush = FrozenBrush(0x28, 0x2E, 0x20);
+        private static readonly Brush QuoteBackgroundBrush = FrozenBrush(0x1D, 0x21, 0x17);
+        private static readonly Brush QuoteBorderBrush = FrozenBrush(0x6C, 0xC2, 0x4A);
         private static FontFamily BodyFont => AppFonts.Ui;
         private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas");
 
@@ -89,10 +89,10 @@ namespace Malx_AI
             };
         }
 
-        private static readonly Brush MutedBrush = FrozenBrush(0x8A, 0x82, 0x79);
+        private static readonly Brush MutedBrush = FrozenBrush(0x85, 0x8E, 0x79);
         private static readonly Brush FailBrush = FrozenBrush(0xC9, 0x6A, 0x5B);
         private static readonly Brush OkBrush = FrozenBrush(0x5F, 0xAF, 0x7D);
-        private static readonly Brush PlanBorderBrush = FrozenBrush(0x30, 0x2D, 0x2A);
+        private static readonly Brush PlanBorderBrush = FrozenBrush(0x2F, 0x36, 0x27);
 
         /// <summary>
         /// Tool activity as quiet one-liners (the Codex look): small, muted, no bullets, with the
@@ -165,7 +165,7 @@ namespace Malx_AI
             {
                 FontWeight = heading.Level == 1 ? FontWeights.Bold : FontWeights.SemiBold,
                 FontSize = heading.Level switch { 1 => 17.5, 2 => 15.5, _ => 14 },
-                Foreground = heading.Level switch { 1 => HeadingGoldBrush, 2 => TextBrush, _ => SubHeadingBrush },
+                Foreground = heading.Level switch { 1 => HeadingBrush, 2 => TextBrush, _ => SubHeadingBrush },
                 Margin = new Thickness(0, heading.Level <= 2 ? 10 : 8, 0, heading.Level <= 2 ? 5 : 4)
             };
             AppendInlines(paragraph.Inlines, heading.Inline);
@@ -251,7 +251,7 @@ namespace Malx_AI
                     if (mdRow.IsHeader)
                     {
                         cell.FontWeight = FontWeights.SemiBold;
-                        cell.Foreground = HeadingGoldBrush;
+                        cell.Foreground = HeadingBrush;
                     }
 
                     bool hasContent = false;
@@ -368,6 +368,9 @@ namespace Malx_AI
                         var span = new Span();
                         AppendInlines(span.Inlines, nested);
                         target.Add(span);
+                        break;
+                    case Markdig.Extensions.Mathematics.MathInline math: // The formula as it was written.
+                        target.Add(new Run(math.Content.ToString()) { FontFamily = new FontFamily("Cambria Math, Cascadia Mono, Consolas") });
                         break;
                     default:
                         target.Add(new Run(inline.ToString() ?? string.Empty));

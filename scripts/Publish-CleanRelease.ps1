@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Publishes a clean Axiom release package with no developer chats/settings/secrets.
+  Publishes a clean Yardcat release package with no developer chats/settings/secrets.
 
 .DESCRIPTION
   - Builds/publishes Release win-x64 (self-contained single-file via FolderProfile)
@@ -72,6 +72,8 @@ function Remove-UserDataFromDirectory {
 	$filePatterns = @(
 		"axiom_data.db*",
 		"mcp_connector_state*",
+		"own_mcp_servers*",
+		"mcp_own_servers*",
 		"*_client_secret.txt",
 		"*_client_id.txt",
 		"google_oauth*",
@@ -100,7 +102,7 @@ function Remove-UserDataFromDirectory {
 function Remove-NonWindowsRuntimeAssets {
 	param([string]$Root)
 
-	# Axiom's release target is win-x64. Some native NuGet packages copy their Linux
+	# The release target is win-x64. Some native NuGet packages copy their Linux
 	# payload beside the Windows binaries even for an RID-specific publish; those files
 	# added roughly 450 MB of unusable data to every release and update download.
 	$runtimeRoot = Join-Path $Root "runtimes"
@@ -117,7 +119,7 @@ function Write-PackageHelperFiles {
 	param([string]$Root)
 
 	$dataLocation = @"
-Axiom does not store chats, settings, API keys, Workplace sessions, or connector tokens inside this install folder.
+Yardcat does not store chats, settings, API keys, Workplace sessions, or connector tokens inside this install folder.
 On first launch each user gets an empty profile under:
   %LOCALAPPDATA%\Axiom
 
@@ -132,11 +134,11 @@ To smoke-test this package without your existing release profile, run:
 	$smokeCmd = @"
 @echo off
 setlocal
-rem Launches Axiom with an empty temporary profile so this machine's %LOCALAPPDATA%\Axiom data is not used.
+rem Launches Yardcat with an empty temporary profile so this machine's %LOCALAPPDATA%\Axiom data is not used.
 set "AXIOM_DATA_DIR=%TEMP%\Axiom-CleanSmoke-%RANDOM%%RANDOM%"
 mkdir "%AXIOM_DATA_DIR%" >nul 2>&1
 echo Using clean profile: %AXIOM_DATA_DIR%
-start "" "%~dp0Axiom Harness.exe"
+start "" "%~dp0Yardcat.exe"
 endlocal
 "@
 	Set-Content -LiteralPath (Join-Path $Root "RUN-CLEAN-SMOKE-TEST.cmd") -Value $smokeCmd -Encoding ASCII
@@ -146,7 +148,7 @@ function Test-PackageIsClean {
 	param([string]$Root)
 
 	$forbiddenNameRegex = [regex]::new(
-		'(?i)^(chat_\d+\.json.*|chats_index\.json.*|workplace_session\.json.*|.*_advanced_state\.json.*|chat_workspace_state\.json.*|smart_compaction_settings\.json.*|axiom_data\.db.*|mcp_connector_state.*|.*_client_secret\.txt|.*_client_id\.txt|google_oauth.*|todoist_client.*|github_oauth.*|.*\.dpapi)$',
+		'(?i)^(chat_\d+\.json.*|chats_index\.json.*|workplace_session\.json.*|.*_advanced_state\.json.*|chat_workspace_state\.json.*|smart_compaction_settings\.json.*|axiom_data\.db.*|mcp_connector_state.*|own_mcp_servers.*|mcp_own_servers.*|.*_client_secret\.txt|.*_client_id\.txt|google_oauth.*|todoist_client.*|github_oauth.*|.*\.dpapi)$',
 		[System.Text.RegularExpressions.RegexOptions]::CultureInvariant)
 
 	$forbiddenDirRegex = [regex]::new(
@@ -208,7 +210,7 @@ $OutputDir = [System.IO.Path]::GetFullPath($OutputDir)
 $artifactsRoot = Split-Path -Parent $OutputDir
 $zipPath = Join-Path $artifactsRoot ("Axiom-v{0}-win-x64-clean.zip" -f $version)
 
-Write-Host "=== Axiom clean release publish ===" -ForegroundColor Cyan
+Write-Host "=== Yardcat clean release publish ===" -ForegroundColor Cyan
 Write-Host "Version : $version"
 Write-Host "Project : $projectPath"
 Write-Host "Output  : $OutputDir"
@@ -232,7 +234,7 @@ function Assert-PackageClean {
 	}
 }
 
-$exePath = Join-Path $OutputDir "Axiom Harness.exe"
+$exePath = Join-Path $OutputDir "Yardcat.exe"
 
 if (-not $FinalizeZipOnly) {
 	if (Test-Path -LiteralPath $OutputDir) {
@@ -336,9 +338,9 @@ Write-Host ""
 Write-Host "Notes:" -ForegroundColor Yellow
 Write-Host "  - Package is a self-contained folder (not single-file) so WinAppSDK/native deps start correctly."
 Write-Host "  - Upload the generated ZIP as a GitHub Release asset and tag it v$version (or V$version)."
-Write-Host "  - Axiom 1.7+ can download, verify, swap, and restart this exact ZIP automatically."
+Write-Host "  - Installed copies from 1.7 on can download, verify, swap, and restart this exact ZIP automatically."
 Write-Host "  - AXIOM_UPDATE_MANIFEST.txt is required; do not modify the ZIP after publishing."
-Write-Host "  - First-time users can still unzip and run 'Axiom Harness.exe' (keep all files together)."
+Write-Host "  - First-time users can still unzip and run 'Yardcat.exe' (keep all files together)."
 Write-Host "  - End users start with an empty %LOCALAPPDATA%\Axiom profile."
 Write-Host "  - Your own chats/settings stay on this PC under LocalAppData and are NOT inside the zip."
 Write-Host "  - To test the package as a brand-new user on this machine, run:"

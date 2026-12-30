@@ -11,7 +11,7 @@ namespace Malx_AI.ComputerUse
 {
     /// <summary>
     /// A faint glow around the edges of the screen Computer Use is working on, in the theme's
-    /// accent (gold by default), so it is obvious the AI is in control.
+    /// accent (green by default), so it is obvious the AI is in control.
     /// </summary>
     /// <remarks>
     /// The window is click-through, never activates, and is excluded from screen capture
@@ -45,7 +45,7 @@ namespace Malx_AI.ComputerUse
 
             Color accent = Application.Current?.TryFindResource("PrimaryAccentBrush") is SolidColorBrush brush
                 ? brush.Color
-                : Color.FromRgb(0xB8, 0x92, 0x4A);
+                : Color.FromRgb(0x6C, 0xC2, 0x4A);
             BuildEdges(accent);
 
             Left = 0;

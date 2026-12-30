@@ -90,6 +90,24 @@ namespace Malx_AI.Agent
     /// <summary>One tool invocation requested by the model.</summary>
     public sealed record AgentToolCall(string Tool, IReadOnlyDictionary<string, string> Arguments)
     {
+        /// <summary>
+        /// Set by the session on a command that leaves the project: on the call the user is asked about, and after their
+        /// yes on the one that runs. A call as the model wrote it never has it.
+        /// </summary>
+        internal OutsideCommand? Outside { get; init; }
+
+        /// <summary>Set by the session on the call the user is asked about: it would run without the Windows lock.</summary>
+        internal bool Unlocked { get; init; }
+
+        /// <summary>
+        /// Set by the session on a call to a tool of the user's own server: the definition the user's yes covers. Without
+        /// it, or when the tool has changed since, the call does not run.
+        /// </summary>
+        internal string? ServerTool { get; init; }
+
+        /// <summary>Set by the session when nobody was asked: Git may not push while this command runs.</summary>
+        internal bool NoPush { get; init; }
+
         public string Arg(string key)
         {
             if (Arguments.TryGetValue(key, out string? exact) && !string.IsNullOrWhiteSpace(exact))

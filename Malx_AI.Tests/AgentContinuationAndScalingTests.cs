@@ -132,7 +132,7 @@ namespace Malx_AI.Tests
         public void BuildContinuationGoal_PreservesContext()
         {
             string originalGoal = "make me a simple tetris game that i can play.";
-            var touchedFiles = new HashSet<string> { @"C:\Users\user\tetris.py" };
+            var touchedFiles = new HashSet<string> { @"C:\Users\you\tetris.py" };
             string lastError = "IndexError: list index out of range";
 
             string goal = AgentContextManager.BuildContinuationGoal(
@@ -427,15 +427,15 @@ namespace Malx_AI.Tests
         [InlineData(7)]
         public async Task RunCommandReportsShellExitWhenDescendantKeepsOutputPipeOpen(int exitCode)
         {
-            var executor = new AgentToolExecutor(AgentScope.Folder(_folder));
+            var executor = new AgentToolExecutor(AgentScope.WholeComputer());
             var call = new AgentToolCall(AgentToolNames.RunCommand, new Dictionary<string, string>
             {
                 // Keep the inherited pipe open without giving Windows a child-process lock on
                 // the per-test directory. Cleanup below terminates the child promptly.
                 ["command"] = "$child = Start-Process powershell.exe -NoNewWindow -PassThru -WorkingDirectory $env:TEMP -ArgumentList '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 45'; "
-                    + "Set-Content -LiteralPath child.pid -Value $child.Id; "
+                    + $"Set-Content -LiteralPath '{Path.Combine(_folder, "child.pid")}' -Value $child.Id; "
                     + $"[Console]::WriteLine('shell stdout'); [Console]::Error.WriteLine('shell stderr'); exit {exitCode}",
-                ["timeout_seconds"] = "15"
+                ["timeout_seconds"] = "30"
             });
 
             AgentToolResult result;

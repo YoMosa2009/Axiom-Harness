@@ -179,6 +179,9 @@ namespace Malx_AI.Agent
                 {
                     foreach (string file in Directory.EnumerateFiles(dir))
                     {
+                        // A link can lead out of the project, and the map quotes what it reads.
+                        if (IsLink(file))
+                            continue;
                         if (ByExtension.ContainsKey(Path.GetExtension(file)) && !file.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase)
                             && !file.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(file).Contains(".g.", StringComparison.OrdinalIgnoreCase))
                         {
@@ -190,7 +193,8 @@ namespace Malx_AI.Agent
                     foreach (string sub in Directory.EnumerateDirectories(dir).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
                     {
                         string name = Path.GetFileName(sub);
-                        if (!SkippedFolders.Contains(name) && !name.StartsWith('.'))
+                        if (!SkippedFolders.Contains(name) && !name.StartsWith('.')
+                            && !IsLink(sub))
                             stack.Push(sub);
                     }
                 }
@@ -201,7 +205,13 @@ namespace Malx_AI.Agent
             return files;
         }
 
-        private static FileFacts? Read(string path)
+        private static bool IsLink(string path)
+        {
+            var info = new FileInfo(path);
+            return (info.Attributes & FileAttributes.ReparsePoint) != 0 && info.LinkTarget != null;
+        }
+
+        private static FileFacts? Read(string path, string root)
         {
             try
             {
@@ -210,7 +220,7 @@ namespace Malx_AI.Agent
                     return null;
                 if (Cache.TryGetValue(path, out FileFacts? cached) && cached.WriteTimeUtc == info.LastWriteTimeUtc && cached.Length == info.Length)
                     return cached;
-                string text = File.ReadAllText(path);
+                string text = ConfinedFiles.ReadAllText(AgentScope.Folder(root), path);
                 var facts = new FileFacts(info.LastWriteTimeUtc, info.Length, ExtractSymbols(info.Extension, text), CountReferences(text));
                 Cache[path] = facts;
                 return facts;
@@ -236,7 +246,7 @@ namespace Malx_AI.Agent
             foreach (string path in paths)
             {
                 token.ThrowIfCancellationRequested();
-                if (Read(path) is { Symbols.Count: > 0 } f)
+                if (Read(path, root) is { Symbols.Count: > 0 } f)
                     facts[path] = f;
             }
             if (facts.Count < 3)

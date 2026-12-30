@@ -79,6 +79,8 @@ namespace Malx_AI
                 AppTheme.Changed += OnAppThemeChanged;
             };
             Unloaded += (_, _) => AppTheme.Changed -= OnAppThemeChanged;
+            // Later, not now: a row that is only being moved is loaded again straight away.
+            Unloaded += (_, _) => Dispatcher.InvokeAsync(ReleaseBrowser, System.Windows.Threading.DispatcherPriority.Background);
             InitializeComponent();
             ResetRenderSurface();
             Loaded += RenderedMessageView_Loaded;
@@ -104,23 +106,19 @@ namespace Malx_AI
             _isLoaded = true;
 
             // A recycled ListBox row can restore an already-rendered KaTeX/Markdown image
-            // synchronously. This prevents raw source from flashing while WebView2 warms up.
+            // synchronously, and then needs no browser; Render asks for one when it does.
             Render();
 
             if (_initialized)
             {
                 UpdatePresentationMode();
                 Render();
-                return;
             }
-
-            if (IsHtmlRenderingEnabled)
-                await EnsureBrowserInitializedAsync();
         }
 
         private void RenderedMessageView_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (!_initialized || !IsHtmlRenderingEnabled)
+            if (!IsHtmlRenderingEnabled)
                 return;
 
             double width = GetRenderWidth();
@@ -148,10 +146,7 @@ namespace Malx_AI
             if (d is RenderedMessageView v)
             {
                 v.UpdatePresentationMode();
-                if (v.IsHtmlRenderingEnabled && v._isLoaded && !v._initialized)
-                    _ = v.EnsureBrowserInitializedAsync();
-                else if (v._initialized)
-                    v.Render();
+                v.Render();
             }
         }
 
@@ -198,6 +193,12 @@ namespace Malx_AI
 
             if (!_initialized)
             {
+                // A recycled row may still hold another message's picture.
+                if (_hasCapturedImage && cacheKey != _activeRenderCacheKey)
+                {
+                    ResetRenderSurface();
+                    UpdatePresentationMode();
+                }
                 if (_isLoaded && !_initializationInProgress)
                     _ = EnsureBrowserInitializedAsync();
                 return;
@@ -229,6 +230,8 @@ namespace Malx_AI
                     plainTextBlock.Text = PlainText ?? RawText ?? string.Empty;
                 RenderedImage.Visibility = Visibility.Collapsed;
                 Browser.Visibility = Visibility.Collapsed;
+                if (plainTextBlock != null)
+                    plainTextBlock.Visibility = Visibility.Visible;
                 return;
             }
 
@@ -296,6 +299,7 @@ namespace Malx_AI
                 return;
 
             _initializationInProgress = true;
+            var browser = Browser;
 
             try
             {
@@ -303,10 +307,18 @@ namespace Malx_AI
                     browserExecutableFolder: null,
                     userDataFolder: AppDataPaths.WebView2UserData,
                     options: WebView2GpuPolicy.CreateEnvironmentOptions());
-                await Browser.EnsureCoreWebView2Async(webViewEnvironment);
+                if (browser != Browser)
+                    return;
+                await browser.EnsureCoreWebView2Async(webViewEnvironment);
+                if (browser != Browser)
+                    return;
                 ConfigureKatexVirtualHostMapping();
-                await WebView2OfflinePolicy.ConfigureAsync(Browser.CoreWebView2, KatexVirtualHostName);
+                await WebView2OfflinePolicy.ConfigureAsync(browser.CoreWebView2, KatexVirtualHostName);
+                if (browser != Browser)
+                    return;
                 await InjectKatexScriptsAsync();
+                if (browser != Browser)
+                    return;
                 Browser.NavigationCompleted -= Browser_NavigationCompleted;
                 Browser.NavigationCompleted += Browser_NavigationCompleted;
                 Browser.CoreWebView2.WebMessageReceived -= CoreWebView2_WebMessageReceived;
@@ -318,6 +330,8 @@ namespace Malx_AI
             }
             catch
             {
+                if (browser != Browser)
+                    return;
                 _initialized = false;
                 _webViewReady = false;
                 Browser.Visibility = Visibility.Collapsed;
@@ -330,8 +344,41 @@ namespace Malx_AI
             }
             finally
             {
-                _initializationInProgress = false;
+                if (browser == Browser)
+                    _initializationInProgress = false;
             }
+        }
+
+        // A browser is a process of its own that lives until it is disposed, so a row that
+        // has left the screen gives it back. Its picture stays.
+        private void ReleaseBrowser()
+        {
+            if (IsLoaded)
+                return;
+
+            _isLoaded = false;
+            if (!_initialized && !_initializationInProgress)
+                return;
+
+            var old = Browser;
+            var host = (Canvas)old.Parent;
+            Browser = new Microsoft.Web.WebView2.Wpf.WebView2
+            {
+                DefaultBackgroundColor = old.DefaultBackgroundColor,
+                Width = 1,
+                Height = MinRenderHeight,
+                Visibility = Visibility.Collapsed,
+                Focusable = false,
+                IsHitTestVisible = false
+            };
+            host.Children.Remove(old);
+            host.Children.Add(Browser);
+            old.Dispose();
+
+            _initialized = _initializationInProgress = _webViewReady = _katexScriptsInjected = false;
+            _renderVersion++;
+            _captureRequestVersion++;
+            _lastRenderedHtml = string.Empty;
         }
 
         private TextBlock? GetPlainTextBlock()
@@ -630,6 +677,8 @@ namespace Malx_AI
             }
             catch
             {
+                if (captureRequestVersion != _captureRequestVersion)
+                    return;
                 _hasCapturedImage = false;
                 UpdatePresentationMode();
             }

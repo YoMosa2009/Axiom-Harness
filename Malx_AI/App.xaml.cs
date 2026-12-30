@@ -107,10 +107,10 @@ namespace Malx_AI
                 if (!result.Succeeded)
                 {
                     MessageBox.Show(
-                        "Axiom could not finish the update. The previous installation was preserved or restored.\n\n" +
+                        "Yardcat could not finish the update. The previous installation was preserved or restored.\n\n" +
                         result.ErrorMessage +
                         $"\n\nDetails were written to:\n{Path.Combine(AppDataPaths.Logs, "update.log")}",
-                        "Axiom update failed",
+                        "Yardcat update failed",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
                 }
@@ -134,13 +134,13 @@ namespace Malx_AI
                         // relaunch itself becomes exactly the kind of orphaned instance an update
                         // then has to fight through. A real Axiom is already running either way,
                         // so silently step aside instead.
-                        Debug.WriteLine("Silent post-update restart found Axiom already running; exiting quietly.");
+                        Debug.WriteLine("Silent post-update restart found Yardcat already running; exiting quietly.");
                     }
                     else
                     {
                         MessageBox.Show(
-                            "Axiom is already running.\n\nUse the existing window — running two copies at once would overwrite each other's chats and settings.",
-                            "Axiom",
+                            "Yardcat is already running.\n\nUse the existing window — running two copies at once would overwrite each other's chats and settings.",
+                            "Yardcat",
                             MessageBoxButton.OK,
                             MessageBoxImage.Information);
                     }
@@ -157,6 +157,7 @@ namespace Malx_AI
 
             AppFonts.Apply(Resources);
             WindowsToastNotificationService.Initialize();
+            _ = System.Threading.Tasks.Task.Run(() => InstalledNames.Refresh(UpdateCheckService.GetCurrentVersionText()));
             // Optional per-model sampling overrides (see ModelSettingsRegistry); absent by default.
             OpenRouterChatService.ModelSettingsUserFilePath = Path.Combine(AppDataPaths.Root, "model_settings.json");
             CloudToolReliability.UseStoragePath(Path.Combine(AppDataPaths.Root, "cloud_tool_reliability.json"));
@@ -232,8 +233,8 @@ namespace Malx_AI
             // End users get a readable summary and the log location; the full stack trace goes
             // to backend-errors.log, not the dialog.
             string headline = critical
-                ? "Axiom hit a critical error and may need to restart."
-                : "Axiom hit an unexpected error. The app will keep running.";
+                ? "Yardcat hit a critical error and may need to restart."
+                : "Yardcat hit an unexpected error. The app will keep running.";
             return headline
                 + $"\n\nDetails: {ex.Message}"
                 + $"\n\nA full technical report was saved to:\n{AppDataPaths.Logs}\\backend-errors.log"
@@ -245,7 +246,7 @@ namespace Malx_AI
             Debug.WriteLine($"Unhandled dispatcher exception: {e.Exception}");
             DiagnosticsService.RecordCrash("App.DispatcherUnhandledException", e.Exception);
             _ = BackendLogService.LogErrorAsync("App.DispatcherUnhandledException", e.Exception);
-            AxiomDialog.Show(BuildUserFacingErrorText(e.Exception, critical: false), "Axiom — Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            AxiomDialog.Show(BuildUserFacingErrorText(e.Exception, critical: false), "Yardcat — Error", MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
         }
 
@@ -255,7 +256,7 @@ namespace Malx_AI
             Debug.WriteLine($"Unhandled domain exception: {ex}");
             DiagnosticsService.RecordCrash("App.CurrentDomainUnhandledException", ex);
             _ = BackendLogService.LogErrorAsync("App.CurrentDomainUnhandledException", ex);
-            MessageBox.Show(BuildUserFacingErrorText(ex, critical: true), "Axiom — Critical Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(BuildUserFacingErrorText(ex, critical: true), "Yardcat — Critical Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
     }

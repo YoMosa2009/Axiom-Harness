@@ -37,6 +37,7 @@ namespace Malx_AI
             ("<seed:think>", "</seed:think>"),                   // Seed-OSS
             ("◁think▷", "◁/think▷"),                             // Kimi
             ("<|begin_of_thought|>", "<|end_of_thought|>"),      // OpenThoughts family
+            ("<|channel>thought", "<channel|>"),                 // Gemma 4
         };
 
         public class ParsedResponse

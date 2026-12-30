@@ -144,7 +144,7 @@ namespace Malx_AI
             if (!_openRouterChatService.HasCredentialForModel(normalizedModelId))
             {
                 AppendChat("error", _openRouterChatService.IsManagedEndpointModel(normalizedModelId)
-                    ? "That model needs an Axiom subscription. Sign in under Settings → Account."
+                    ? "That model needs a Yardcat subscription. Sign in under Settings → Account."
                     : "That model needs an OpenRouter API key in Settings.");
                 return false;
             }
@@ -199,7 +199,7 @@ namespace Malx_AI
             string? previousPath = _singleModel.ModelPath;
             _singleModel.ModelPath = dialog.FileName;
             _singleModel.DisplayName = IsQwen3Model(dialog.FileName)
-                ? ModelInferenceProfiles.DefaultQwen3DisplayName
+                ? ModelInferenceProfiles.GetQwen3DisplayName(dialog.FileName)
                 : Path.GetFileNameWithoutExtension(dialog.FileName);
             _singleModel.Format = DetectPromptFormatFromModel(dialog.FileName);
 

@@ -1,5 +1,5 @@
 name: "Bug report"
-description: "Something in Axiom doesn't work the way it should."
+description: "Something in Yardcat doesn't work the way it should."
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -23,8 +23,19 @@ body:
   - type: input
     id: version
     attributes:
-      label: "Axiom version"
+      label: "Yardcat version"
       description: "Shown at the bottom of Settings (for example 1.10.0)."
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: "Which system are you on?"
+      options:
+        - "Windows"
+        - "Mac with an Apple chip"
+        - "Mac with an Intel processor"
+        - "Linux"
     validations:
       required: true
   - type: dropdown
@@ -42,7 +53,7 @@ body:
     id: details
     attributes:
       label: "Technical details"
-      description: "Windows version, hardware, and any error lines. Axiom's Send feedback fills this in for you."
+      description: "System version, on Linux also the desktop (GNOME, KDE and so on), hardware, and any error lines. Yardcat's Send feedback fills this in for you."
       render: "text"
     validations:
       required: false

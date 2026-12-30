@@ -54,13 +54,13 @@ namespace Malx_AI
 
                 // Match the window background color seamlessly on both caption and window border
                 // so dialogs and top-level windows never show white title bars or light outlines.
-                int caption = ToColorRef(TryFindColor(window, "NotebookBackgroundBrush", 0x17, 0x16, 0x15));
+                int caption = ToColorRef(TryFindColor(window, "NotebookBackgroundBrush", 0x14, 0x17, 0x0F));
                 DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
 
-                int text = ToColorRef(TryFindColor(window, "NotebookTextBrush", 0xED, 0xE8, 0xE3));
+                int text = ToColorRef(TryFindColor(window, "NotebookTextBrush", 0xED, 0xF0, 0xE6));
                 DwmSetWindowAttribute(handle, DwmwaTextColor, ref text, sizeof(int));
 
-                int border = ToColorRef(TryFindColor(window, "NotebookBackgroundBrush", 0x17, 0x16, 0x15));
+                int border = ToColorRef(TryFindColor(window, "NotebookBackgroundBrush", 0x14, 0x17, 0x0F));
                 DwmSetWindowAttribute(handle, DwmwaBorderColor, ref border, sizeof(int));
             }
             catch (Exception)

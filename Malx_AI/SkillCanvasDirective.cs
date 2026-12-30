@@ -90,12 +90,12 @@ namespace Malx_AI
             var builder = new StringBuilder();
             builder.AppendLine("[SKILL CANVAS DELIVERY]");
             builder.AppendLine($"Active Skill: {SkillName}. Delivery target: Project Canvas ({surfaceDescription}).");
-            builder.AppendLine("Axiom renders the artifact source in your final answer inside the Project Canvas pane. Your answer must therefore BE the artifact, not a description, outline, or plan for one.");
+            builder.AppendLine("Yardcat renders the artifact source in your final answer inside the Project Canvas pane. Your answer must therefore BE the artifact, not a description, outline, or plan for one.");
             builder.AppendLine();
             builder.AppendLine("Output shape:");
             builder.AppendLine($"- Return exactly one ```{fence} fenced block containing the complete artifact.");
             builder.AppendLine($"- {guidance}");
-            builder.AppendLine("- Before the block, write one or two short, natural sentences to the user in your own words saying what you made (its subject and one notable detail). Axiom shows those sentences in the chat while the artifact opens in Project Canvas, so do not describe the artifact at length.");
+            builder.AppendLine("- Before the block, write one or two short, natural sentences to the user in your own words saying what you made (its subject and one notable detail). Yardcat shows those sentences in the chat while the artifact opens in Project Canvas, so do not describe the artifact at length.");
             builder.AppendLine("- Nothing after the block. Never split the artifact across several blocks.");
             builder.AppendLine();
             builder.AppendLine("Environment (non-negotiable):");
@@ -126,7 +126,7 @@ namespace Malx_AI
             int minimum = tier == SkillCanvasTier.Micro ? 4 : 6;
             var builder = new StringBuilder();
             builder.AppendLine("[SKILL CANVAS DELIVERY]");
-            builder.AppendLine($"Active Skill: {SkillName}. Axiom builds the visual design; you supply the content in the exact format below.");
+            builder.AppendLine($"Active Skill: {SkillName}. Yardcat builds the visual design; you supply the content in the exact format below.");
             builder.AppendLine();
 
             switch (SmallModelFormat)

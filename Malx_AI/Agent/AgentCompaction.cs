@@ -501,8 +501,8 @@ namespace Malx_AI.Agent
         private static void AppendLedger(StringBuilder builder, IReadOnlyCollection<string> changedFiles)
         {
             builder.AppendLine(changedFiles.Count == 0
-                ? "Files changed in this run (Axiom's record): none yet."
-                : "Files changed in this run (Axiom's record): " + string.Join(", ", changedFiles));
+                ? "Files changed in this run (Yardcat's record): none yet."
+                : "Files changed in this run (Yardcat's record): " + string.Join(", ", changedFiles));
         }
 
         // ---- the model-written checkpoint ----
@@ -520,7 +520,7 @@ namespace Malx_AI.Agent
         ];
 
         internal static string CheckpointInstruction(string? previousCheckpoint) =>
-            "[Axiom] CONTEXT CHECKPOINT. The steps above are about to be removed from your context to make room. "
+            "[Yardcat] CONTEXT CHECKPOINT. The steps above are about to be removed from your context to make room. "
             + "Write a handoff checkpoint so you (or another model) can continue this run from it alone. "
             + "Do NOT call a tool. Reply with exactly these Markdown headings, in this order, writing (none) under any that is empty:\n"
             + string.Join("\n", TemplateHeadings) + "\n\n"
@@ -626,7 +626,7 @@ namespace Malx_AI.Agent
             }
 
             var builder = new StringBuilder();
-            builder.AppendLine("[CHECKPOINT OF THIS RUN SO FAR - written by you before older steps were removed; Axiom checked the file list]");
+            builder.AppendLine("[CHECKPOINT OF THIS RUN SO FAR - written by you before older steps were removed; Yardcat checked the file list]");
             foreach (string heading in TemplateHeadings)
             {
                 string key = NormalizeHeading(heading);
@@ -634,10 +634,10 @@ namespace Malx_AI.Agent
                 if (key == filesKey)
                 {
                     builder.AppendLine(changedFiles.Count == 0
-                        ? "(none - Axiom's record shows no file changed by this run yet)"
-                        : string.Join("\n", changedFiles.Select(file => "- " + file)) + "\n(from Axiom's record of this run)");
+                        ? "(none - Yardcat's record shows no file changed by this run yet)"
+                        : string.Join("\n", changedFiles.Select(file => "- " + file)) + "\n(from Yardcat's record of this run)");
                     if (claimed.Count > 0)
-                        builder.AppendLine("Not in Axiom's record, so treat as NOT changed: " + string.Join(", ", claimed.Take(10)));
+                        builder.AppendLine("Not in Yardcat's record, so treat as NOT changed: " + string.Join(", ", claimed.Take(10)));
                 }
                 else
                 {

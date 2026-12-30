@@ -1109,7 +1109,7 @@ namespace Malx_AI
             if (!add.Success)
                 return new WorkspaceGitCheckpointResult(true, true, false, false, "Could not stage checkpoint files: " + add.Output.Trim());
 
-            var commit = RunGit(root, "commit", "-m", string.IsNullOrWhiteSpace(message) ? "Axiom auto-apply checkpoint" : message.Trim());
+            var commit = RunGit(root, "commit", "-m", string.IsNullOrWhiteSpace(message) ? "Yardcat auto-apply checkpoint" : message.Trim());
             if (!commit.Success)
                 return new WorkspaceGitCheckpointResult(true, true, false, false, "Could not create checkpoint commit: " + commit.Output.Trim());
 
@@ -1704,7 +1704,7 @@ namespace Malx_AI
             try
             {
                 if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
+                    ProcessTree.Kill(process);
             }
             catch
             {

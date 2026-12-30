@@ -54,7 +54,7 @@ namespace Malx_AI
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
             {
                 throw new InvalidOperationException(
-                    "Axiom could not verify the process that must close before updating, so no process was terminated.",
+                    "Yardcat could not verify the process that must close before updating, so no process was terminated.",
                     ex);
             }
 
@@ -65,14 +65,14 @@ namespace Malx_AI
                     actualStartTimeUtcTicks))
             {
                 throw new InvalidOperationException(
-                    "The process waiting to close no longer matches the installed Axiom executable. The update was cancelled safely.");
+                    "The process waiting to close no longer matches the installed Yardcat executable. The update was cancelled safely.");
             }
 
             if (process.WaitForExit((int)gracefulTimeout.TotalMilliseconds))
                 return;
 
             log?.Invoke(
-                $"Axiom process {process.Id} did not exit after {gracefulTimeout.TotalSeconds:F0} seconds; " +
+                $"Yardcat process {process.Id} did not exit after {gracefulTimeout.TotalSeconds:F0} seconds; " +
                 "terminating the verified installed process so the requested update can continue.");
             try
             {
@@ -86,7 +86,7 @@ namespace Malx_AI
             if (!process.WaitForExit((int)forcedTimeout.TotalMilliseconds))
             {
                 throw new TimeoutException(
-                    "The verified Axiom process could not be stopped, so the update was cancelled without changing the installation.");
+                    "The verified Yardcat process could not be stopped, so the update was cancelled without changing the installation.");
             }
         }
     }

@@ -136,7 +136,7 @@ namespace Malx_AI
 
         /// <summary>The message shown when the request names a format Axiom can only emit as bytes.</summary>
         public static string DescribeBinaryRefusal(string extension) =>
-            $"Axiom's Project Canvas presents text files. It cannot generate a {extension} — that format is binary. "
+            $"Yardcat's Project Canvas presents text files. It cannot generate a {extension} — that format is binary. "
             + "Ask for a text format (.md, .txt, .csv, .json, .html, source code, and so on) and it will appear in the canvas.";
     }
 }

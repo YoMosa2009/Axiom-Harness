@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:local="using:Axiom.Desktop.Views" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Axiom.Desktop.Views.SettingsPanel" Background="#CC161716">
+  <!-- The settings overlay of MainWindow.xaml. The pages inherit these styles. -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.label"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.note"><Setter Property="FontSize" Value="10" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Foreground" Value="{DynamicResource DarkSecondaryBrush}" /></Style>
+    <Style Selector="TextBlock.value"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource PrimaryAccentBrush}" /></Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource NotebookBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NotebookBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14,12" />
+    </Style>
+    <Style Selector="Border.section">
+      <Setter Property="BorderBrush" Value="{DynamicResource NotebookBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,16" />
+    </Style>
+    <Style Selector="CheckBox"><Setter Property="FontSize" Value="11" /><Setter Property="MinHeight" Value="24" /></Style>
+    <Style Selector="Button.nav"><Setter Property="Height" Value="30" /><Setter Property="MinWidth" Value="88" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Foreground" Value="{DynamicResource DarkSecondaryBrush}" /></Style>
+    <Style Selector="Button.pill"><Setter Property="Height" Value="28" /><Setter Property="Padding" Value="14,0" /><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="CornerRadius" Value="6" /><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" /></Style>
+    <Style Selector="Button.nav.on, Button.pill.on"><Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentBrightBrush}" /></Style>
+    <Style Selector="Button.link"><Setter Property="Padding" Value="0,2" /><Setter Property="FontSize" Value="10.5" /><Setter Property="MinHeight" Value="0" /><Setter Property="Foreground" Value="{DynamicResource PrimaryAccentBrush}" /></Style>
+    <Style Selector="Button.action"><Setter Property="Height" Value="32" /></Style>
+  </UserControl.Styles>
+  <Border x:Name="Card" MaxWidth="980" Margin="28,26" Padding="24,18" CornerRadius="16" Background="{DynamicResource NotebookSurfaceBrush}" BorderBrush="{DynamicResource NotebookBorderBrush}" BorderThickness="1">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <StackPanel>
+        <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12" />
+        <Border Classes="card" Padding="4" Margin="0,0,0,16" HorizontalAlignment="Left">
+          <StackPanel x:Name="Nav" Orientation="Horizontal" Spacing="4">
+            <Button Classes="nav" Theme="{StaticResource SubtleButton}" Content="Inference" Tag="Inference" />
+            <Button Classes="nav" Theme="{StaticResource SubtleButton}" Content="Cloud AI" Tag="Cloud" />
+            <Button Classes="nav" Theme="{StaticResource SubtleButton}" Content="Connectors" Tag="Connectors" MinWidth="96" />
+            <Button Classes="nav" Theme="{StaticResource SubtleButton}" Content="General" Tag="General" />
+            <Button Classes="nav" Theme="{StaticResource SubtleButton}" Content="Usage" Tag="Usage" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+        <Panel Margin="0,0,14,0">
+          <local:InferenceCard x:Name="Inference" />
+          <local:CloudAiPage x:Name="Cloud" />
+          <local:ConnectorsPage x:Name="Connectors" />
+          <local:GeneralPage x:Name="General" />
+          <local:ProfilePage x:Name="Profile" />
+          <local:UsagePage x:Name="Usage" />
+        </Panel>
+      </ScrollViewer>
+      <Border Grid.Row="2" Classes="section" Padding="0,12,0,0" Margin="0,12,0,0">
+        <DockPanel>
+          <Button x:Name="CloseButton" DockPanel.Dock="Right" Classes="action" MinWidth="96" Padding="18,0" FontSize="12" Theme="{StaticResource PremiumButton}" Content="Done" />
+          <TextBlock x:Name="VersionLabel" Classes="note" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

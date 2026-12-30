@@ -214,7 +214,7 @@ namespace Malx_AI
                 ? "No comments yet"
                 : $"{_comments.Count} comment{(_comments.Count == 1 ? "" : "s")} on {files} file{(files == 1 ? "" : "s")}";
             SendButton.IsEnabled = _comments.Count > 0;
-            SendButton.Content = _comments.Count == 0 ? "Send comments to Axiom" : $"Send {_comments.Count} comment{(_comments.Count == 1 ? "" : "s")} to Axiom";
+            SendButton.Content = _comments.Count == 0 ? "Send comments to Yardcat" : $"Send {_comments.Count} comment{(_comments.Count == 1 ? "" : "s")} to Yardcat";
         }
 
         private void ComposerBox_PreviewKeyDown(object sender, KeyEventArgs e)

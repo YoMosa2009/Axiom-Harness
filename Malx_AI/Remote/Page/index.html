@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1C1D1C">
+<meta name="format-detection" content="telephone=no">
+<title>Yardcat remote control</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/page.js"></script>
+</head>
+<body>
+<header id="top">
+  <button id="chat" type="button" aria-haspopup="dialog"><span id="title">Yardcat</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button>
+  <div id="cat">
+    <svg id="face" viewBox="6 3 52 56" aria-hidden="true"><path id="eyes"/><path id="shape" fill-rule="evenodd"/></svg>
+    <div id="say" role="status"><strong id="mood">Connecting</strong><p id="words">Looking for your computer.</p></div>
+  </div>
+  <div id="goal" hidden><p id="goaltext"></p><button id="goalbutton" type="button"></button></div>
+</header>
+<main id="cards"></main>
+<footer id="foot">
+  <p id="problem" role="alert" hidden></p>
+  <section id="ask" aria-live="assertive" hidden></section>
+  <form id="write">
+    <textarea id="text" rows="1" placeholder="Message Yardcat" aria-label="Message" autocomplete="off" enterkeyhint="enter"></textarea>
+    <button id="send" type="submit">Send</button>
+    <button id="stop" type="button" hidden>Stop</button>
+  </form>
+</footer>
+<dialog id="sheet" aria-labelledby="sheettitle"><div id="sheethead"><h2 id="sheettitle"></h2><button id="sheetclose" type="button">Close</button></div><div id="sheetbody"></div></dialog>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

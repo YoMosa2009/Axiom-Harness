@@ -17,6 +17,8 @@ namespace Malx_AI
         private static readonly object _lock = new();
 
         public static bool GpuConfigured { get; private set; }
+        /// <summary>"CUDA" for an NVIDIA card with the CUDA 12 runtime, else "Vulkan": AMD, Intel, and NVIDIA without that runtime.</summary>
+        public static string GpuBackendName { get; private set; } = "Vulkan";
         public static string DiagnosticMessage { get; private set; } = "";
 
         /// <summary>
@@ -44,9 +46,8 @@ namespace Malx_AI
 
                     bool enableCuda = hasCudaDll && hasNvidiaGpu;
 
-                    // Prefer an installed CUDA Toolkit runtime when present, but do not require it.
-                    // The backend package can resolve CUDA through the bundled native directory
-                    // and NVIDIA driver on driver-only machines.
+                    // The CUDA 12 runtime comes from an installed Toolkit (or anywhere on PATH); the
+                    // backend package does not carry it and the driver does not either.
                     if (enableCuda)
                     {
                         string? cudaRuntimeDir = FindCuda12RuntimeDir();
@@ -57,9 +58,8 @@ namespace Malx_AI
                         }
                         else
                         {
-                            // Toolkit runtime not found; keep CUDA enabled and let the bundled
-                            // backend/native loader resolve through its own directory and driver.
-                            Debug.WriteLine("[NativeBackendInit] CUDA Toolkit runtime DLLs not found; trying bundled CUDA backend.");
+                            // The libraries may still be on PATH; the check below decides.
+                            Debug.WriteLine("[NativeBackendInit] CUDA Toolkit install not found.");
                         }
                     }
 
@@ -71,8 +71,17 @@ namespace Malx_AI
                     if (baseNativePath != targetPath)
                         PrependToPath(baseNativePath);
 
+                    // Asked after the PATH changes above, which are where the loader would find them.
+                    string[] missingRuntime = Array.Empty<string>();
+                    if (enableCuda)
+                    {
+                        missingRuntime = CudaRuntimeCheck.Missing(name => System.Runtime.InteropServices.NativeLibrary.TryLoad(name, out _));
+                        enableCuda = missingRuntime.Length == 0;
+                    }
+
                     // Configure LLamaSharp's native library selection.
                     var config = NativeLibraryConfig.LLama;
+                    string vulkanMessage = string.Empty;
 
                     if (enableCuda)
                     {
@@ -81,12 +90,22 @@ namespace Malx_AI
                         config.WithSearchDirectory(baseNativePath);
                         Debug.WriteLine("[NativeBackendInit] WithCuda() called");
                     }
+                    else if (StartVulkan(out vulkanMessage))
+                    {
+                        // Its parts are loaded already; these two are the ones LLamaSharp calls.
+                        config.WithLibrary(GraphicsCards.Library("llama"));
+                        NativeLibraryConfig.Mtmd.WithLibrary(GraphicsCards.Library("mtmd"));
+                        HardwareProfiler.GraphicsProbe = GraphicsCards.Profile;
+                        HardwareProfiler.FreeGpuMemoryProbe = () => GraphicsCards.FreeBytes(HardwareProfiler.FreeRamBytes());
+                    }
                     else
                     {
                         config.WithSearchDirectory(baseNativePath);
                     }
 
-                    config.WithAutoFallback();
+                    bool useVulkan = GraphicsCards.Chosen != null;
+                    if (!useVulkan)
+                        config.WithAutoFallback();
 
                     // Capture llama.cpp's native log stream to a file BEFORE any native call.
                     // Native aborts (GGML_ASSERT) log their reason here and then kill the
@@ -103,12 +122,13 @@ namespace Malx_AI
                         Debug.WriteLine($"[NativeBackendInit] native log capture not installed: {logEx.Message}");
                     }
 
-                    GpuConfigured = enableCuda;
+                    GpuConfigured = enableCuda || useVulkan;
+                    GpuBackendName = enableCuda ? "CUDA" : "Vulkan";
                     DiagnosticMessage = enableCuda
                         ? $"CUDA backend configured (ggml-cuda.dll found at {cudaPath})"
-                        : hasCudaDll
-                            ? "CUDA DLLs found but CUDA runtime not available — using CPU"
-                            : $"No CUDA DLLs at {cudaPath} — using CPU";
+                        : missingRuntime.Length > 0
+                            ? $"{vulkanMessage} (the CUDA 12 runtime is not installed: {string.Join(", ", missingRuntime)} not found)"
+                            : vulkanMessage;
 
                     Debug.WriteLine($"[NativeBackendInit] {DiagnosticMessage}");
                 }
@@ -119,6 +139,12 @@ namespace Malx_AI
                     Debug.WriteLine($"[NativeBackendInit] ERROR: {ex}");
                 }
             }
+        }
+
+        private static bool StartVulkan(out string message)
+        {
+            GraphicsCards.Memory = Path.Combine(AppDataPaths.Root, "graphics-card.txt");
+            return GraphicsCards.TryStart(out message);
         }
 
         /// <summary>

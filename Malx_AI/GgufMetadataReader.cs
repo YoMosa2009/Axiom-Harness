@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Malx_AI
 {
@@ -16,6 +17,15 @@ namespace Malx_AI
         public int HeadCountKv { get; init; }
         public long? ParameterCount { get; init; }
         public string SizeLabel { get; init; } = "";
+
+        /// <summary>The model's chat template, or null when the file has none.</summary>
+        public string? ChatTemplate { get; init; }
+
+        /// <summary>Experts per layer of a mixture of experts; 0 for other models.</summary>
+        public int ExpertCount { get; init; }
+
+        /// <summary>Bytes of the expert weights in the file, added up from its tensor list; 0 when unknown.</summary>
+        public long ExpertTensorBytes { get; init; }
 
         /// <summary>
         /// Number of layers that actually allocate an attention KV cache. Equals BlockCount
@@ -142,7 +152,7 @@ namespace Malx_AI
                 if (version < 2 || version > 3)
                     return null;
 
-                reader.ReadUInt64(); // tensor count — not needed
+                ulong tensorCount = reader.ReadUInt64();
                 ulong kvCount = reader.ReadUInt64();
                 if (kvCount == 0 || kvCount > 4096)
                     return null;
@@ -152,6 +162,8 @@ namespace Malx_AI
                 int attentionLayerCount = 0, keyLength = 0, valueLength = 0;
                 long? parameterCount = null;
                 string sizeLabel = "";
+                string? chatTemplate = null;
+                int expertCount = 0, alignment = 32, splitCount = 0;
 
                 for (ulong i = 0; i < kvCount; i++)
                 {
@@ -164,6 +176,12 @@ namespace Malx_AI
                         continue;
                     }
 
+                    if (key == "tokenizer.chat_template" && valueType == 8)
+                    {
+                        chatTemplate = ReadGgufString(reader);
+                        continue;
+                    }
+
                     if (key == "general.size_label" && valueType == 8)
                     {
                         sizeLabel = ReadGgufString(reader);
@@ -173,6 +191,24 @@ namespace Malx_AI
                     if (key == "general.parameter_count" && TryReadIntegerValue(reader, valueType, out long paramValue))
                     {
                         parameterCount = paramValue;
+                        continue;
+                    }
+
+                    if (key == "general.alignment" && TryReadIntegerValue(reader, valueType, out long aligned))
+                    {
+                        alignment = (int)Math.Clamp(aligned, 1, 1 << 20);
+                        continue;
+                    }
+
+                    if (key == "split.count" && TryReadIntegerValue(reader, valueType, out long parts))
+                    {
+                        splitCount = (int)parts;
+                        continue;
+                    }
+
+                    if (key.EndsWith(".expert_count", StringComparison.Ordinal) && TryReadIntegerValue(reader, valueType, out long experts))
+                    {
+                        expertCount = (int)experts;
                         continue;
                     }
 
@@ -226,6 +262,9 @@ namespace Malx_AI
                 if (blockCount <= 0)
                     return null;
 
+                // A file in several parts names only its own tensors, so their sum would be of one part.
+                long expertBytes = expertCount > 0 && splitCount <= 1 ? ExpertBytes(reader, tensorCount, alignment) : 0;
+
                 var meta = new GgufModelMetadata
                 {
                     Architecture = architecture,
@@ -239,7 +278,10 @@ namespace Malx_AI
                     ValueLength = valueLength,
                     SlidingWindow = slidingWindow,
                     ParameterCount = parameterCount,
-                    SizeLabel = sizeLabel
+                    SizeLabel = sizeLabel,
+                    ChatTemplate = chatTemplate,
+                    ExpertCount = expertCount,
+                    ExpertTensorBytes = expertBytes
                 };
 
                 Debug.WriteLine($"[GgufMetadataReader] {Path.GetFileName(modelPath)}: arch={architecture}, size={sizeLabel}, params={parameterCount}, layers={blockCount}, attnLayers={attentionLayerCount}, trainedCtx={contextLength}, kv/token={meta.KvBytesPerTokenF16}, swa={slidingWindow}");
@@ -249,6 +291,49 @@ namespace Malx_AI
             {
                 Debug.WriteLine($"[GgufMetadataReader] Parse failed for '{modelPath}': {ex.Message}");
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Adds up the expert weights from the tensor list, which follows the metadata: a tensor's size is the distance
+        /// to the next one. 0 when the list cannot be read, so that nothing is planned on a guess.
+        /// </summary>
+        private static long ExpertBytes(BinaryReader reader, ulong tensorCount, int alignment)
+        {
+            try
+            {
+                if (tensorCount == 0 || tensorCount > 100_000)
+                    return 0;
+
+                var tensors = new (long Offset, bool Expert)[(int)tensorCount];
+                for (int i = 0; i < tensors.Length; i++)
+                {
+                    string name = ReadGgufString(reader);
+                    uint dimensions = reader.ReadUInt32();
+                    if (dimensions > 8)
+                        return 0;
+                    reader.BaseStream.Seek(dimensions * 8 + 4, SeekOrigin.Current); // sizes and type
+                    tensors[i] = ((long)reader.ReadUInt64(), Regex.IsMatch(name, LocalModelMemory.ExpertTensorPattern));
+                }
+
+                long start = (reader.BaseStream.Position + alignment - 1) / alignment * alignment;
+                long end = reader.BaseStream.Length - start;
+                Array.Sort(tensors, (a, b) => a.Offset.CompareTo(b.Offset));
+                long total = 0;
+                for (int i = 0; i < tensors.Length; i++)
+                {
+                    long next = i + 1 < tensors.Length ? tensors[i + 1].Offset : end;
+                    if (tensors[i].Offset < 0 || next < tensors[i].Offset || next > end)
+                        return 0;
+                    if (tensors[i].Expert)
+                        total += next - tensors[i].Offset;
+                }
+
+                return total;
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException)
+            {
+                return 0;
             }
         }
 

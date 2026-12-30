@@ -96,7 +96,7 @@ internal static class LocalGateway
             app.MapGet("/stripe/test/checkout/complete", () =>
                 Results.Text("Test Checkout returned. The allowance activates when the gateway verifies the paid Stripe invoice."));
             app.MapGet("/stripe/test/checkout/cancel", () => Results.Text("Test Checkout was canceled."));
-            app.MapGet("/stripe/test/portal/return", () => Results.Text("Return to Axiom to view your subscription."));
+            app.MapGet("/stripe/test/portal/return", () => Results.Text("Return to Yardcat to view your subscription."));
             app.MapGet("/v1/subscription", () =>
             {
                 var (balance, renewsAt) = ledger.GetPeriod();
@@ -150,7 +150,7 @@ internal static class LocalGateway
 
                 var id = $"chatcmpl-local-{Guid.NewGuid():N}";
                 if (!ledger.TryReserve(id, ReservationMicros))
-                    return Error("Axiom's local test allowance is too low to start this request.", "axiom_allowance_exhausted", 402);
+                    return Error("Yardcat's local test allowance is too low to start this request.", "axiom_allowance_exhausted", 402);
 
                 // The simulator incurs a fixed charge at completion, even if delivery fails.
                 // Before that point cancellation releases the full reservation.

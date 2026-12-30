@@ -36,9 +36,9 @@ public class LocalModelFitAdvisorTests
     }
 
     [Fact]
-    public void AnEightCoreLaptopWithoutAGraphicsCardGetsTheFourBModel()
+    public void ASixCoreComputerWithoutAGraphicsCardGetsTheFourBModel()
     {
-        var hw = new LocalModelFitHardware(16, 0, false, 8);
+        var hw = new LocalModelFitHardware(16, 0, false, 12);
         var index = LocalModelFitAdvisor.ChooseRecommendedIndex(Candidates, hw);
         Assert.Equal(2, index);
     }
@@ -46,7 +46,7 @@ public class LocalModelFitAdvisorTests
     [Fact]
     public void AFourCoreLaptopWithoutAGraphicsCardGetsASmallModel()
     {
-        var hw = new LocalModelFitHardware(16, 0, false, 4);
+        var hw = new LocalModelFitHardware(16, 0, false, 8);
         var index = LocalModelFitAdvisor.ChooseRecommendedIndex(Candidates, hw);
         Assert.Equal(1, index);
     }

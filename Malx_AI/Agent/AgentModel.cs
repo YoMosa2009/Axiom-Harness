@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -154,9 +155,22 @@ namespace Malx_AI.Agent
 
         public string? Unavailable => null;
 
+        /// <summary>Tools of the user's own servers, told to the model after the built-in ones.</summary>
+        internal LocalToolSet? ExtraTools { get; set; }
+
         public async Task<AgentModelReply> NextAsync(string goal, IReadOnlyList<AgentExchange> history, CancellationToken token)
         {
-            string reply = await _complete(_systemPrompt, RenderTranscript(goal, history), token).ConfigureAwait(false);
+            string reply = await _complete(_systemPrompt + ExtraTools?.Instruction, RenderTranscript(goal, history), token).ConfigureAwait(false);
+
+            if (ExtraTools?.Read(reply) is { } own)
+            {
+                using var parsed = System.Text.Json.JsonDocument.Parse(own.Arguments);
+                Dictionary<string, string> arguments = parsed.RootElement.EnumerateObject()
+                    .GroupBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Select(same => same.Last()).ToDictionary(property => property.Name,
+                    property => property.Value.ValueKind == System.Text.Json.JsonValueKind.String ? property.Value.GetString()! : property.Value.GetRawText(),
+                    StringComparer.OrdinalIgnoreCase);
+                return AgentModelReply.Tool(new AgentToolCall(own.Name, arguments)) with { Narration = AgentNarration.FromProtocolReply(reply) };
+            }
 
             if (AgentToolCallParser.TryParse(reply, out AgentToolCall? call, out string? error) && call != null)
                 return AgentModelReply.Tool(call) with { Narration = AgentNarration.FromProtocolReply(reply) };

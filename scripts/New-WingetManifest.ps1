@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Writes winget manifests (package YoMosa2009.Axiom) for a published release.
+  Writes winget manifests (package YoMosa2009.Yardcat) for a published release.
 
 .DESCRIPTION
   Run after Publish-GitHubRelease.ps1. Reads the installer's SHA-256 from the local file and points
@@ -11,7 +11,7 @@
 
   Later releases can skip this script entirely:
 
-    wingetcreate update YoMosa2009.Axiom --version X.Y.Z --urls <installer URL> --submit --token (gh auth token)
+    wingetcreate update YoMosa2009.Yardcat --version X.Y.Z --urls <installer URL> --submit --token (gh auth token)
 
   Submitting opens a public pull request on microsoft/winget-pkgs from the owner's GitHub account,
   so it is only done with the owner's go-ahead.
@@ -24,9 +24,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$id = "YoMosa2009.Axiom"
+$id = "YoMosa2009.Yardcat"
 $schemaVersion = "1.9.0"
-$installerName = "Axiom-Setup-v$Version-win-x64.exe"
+$installerName = "Yardcat-Setup-v$Version-win-x64.exe"
 $installerUrl = "https://github.com/YoMosa2009/Axiom-Harness/releases/download/v$Version/$installerName"
 $sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $InstallerPath).Hash.ToUpperInvariant()
 
@@ -72,14 +72,14 @@ Publisher: YoMosa2009
 PublisherUrl: https://github.com/YoMosa2009
 PublisherSupportUrl: https://github.com/YoMosa2009/Axiom-Harness/issues
 Author: Mosa
-PackageName: Axiom
+PackageName: Yardcat
 PackageUrl: https://github.com/YoMosa2009/Axiom-Harness
 License: PolyForm Noncommercial 1.0.0
 LicenseUrl: https://github.com/YoMosa2009/Axiom-Harness/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Mosa (YoMosa2009)
 ShortDescription: A free, local-first AI assistant and agentic workspace for Windows.
 Description: |-
-  Axiom runs AI models on your own computer (GGUF through llama.cpp, with NVIDIA GPU acceleration),
+  Yardcat runs AI models on your own computer (GGUF through llama.cpp, with NVIDIA GPU acceleration),
   on your own OpenAI-compatible server, or through cloud models with your own key. It includes a
   chat with Project Canvas artifacts, a multi-model Workplace, and Agent Access, a coding agent that
   can run commands and edit files with one-click undo. Your chats and data stay on your computer.

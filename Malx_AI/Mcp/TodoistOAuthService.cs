@@ -29,7 +29,7 @@ namespace Malx_AI.Mcp
 
         private static HttpClient CreateClient()
         {
-            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+            var client = new HttpClient(McpHttp.CreateHandler()) { Timeout = TimeSpan.FromSeconds(45) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-MCP/1.0");
             return client;
         }
@@ -46,17 +46,17 @@ namespace Malx_AI.Mcp
             string state = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-            using var listener = new HttpListener();
-            listener.Prefixes.Add(RedirectUri);
+            LoopbackServer listening;
             try
             {
-                listener.Start();
+                listening = new LoopbackServer(LoopbackPort);
             }
             catch (Exception ex)
             {
                 throw new InvalidOperationException(
                     $"Could not listen on {RedirectUri}. Close anything using port {LoopbackPort} and try again. ({ex.Message})", ex);
             }
+            using LoopbackServer server = listening;
 
             string authUrl =
                 AuthorizeEndpoint
@@ -69,7 +69,7 @@ namespace Malx_AI.Mcp
             progress?.Report("Opening your browser to sign in with Todoist…");
             try
             {
-                Process.Start(new ProcessStartInfo { FileName = authUrl, UseShellExecute = true });
+                McpHttp.OpenBrowser(authUrl);
             }
             catch (Exception ex)
             {
@@ -81,39 +81,33 @@ namespace Malx_AI.Mcp
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeoutCts.CancelAfter(TimeSpan.FromMinutes(5));
 
-            HttpListenerContext context;
+            LoopbackRequest request;
             try
             {
-                context = await listener.GetContextAsync().WaitAsync(timeoutCts.Token).ConfigureAwait(false);
+                request = (await server.NextAsync(new Uri(RedirectUri).AbsolutePath, timeoutCts.Token).ConfigureAwait(false))!;
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
                 throw new TimeoutException("Todoist sign-in timed out. Click Connect and try again.");
             }
 
-            string? code = context.Request.QueryString["code"];
-            string? returnedState = context.Request.QueryString["state"];
-            string? error = context.Request.QueryString["error"];
+            string? code = request.Query("code");
+            string? returnedState = request.Query("state");
+            string? error = request.Query("error");
 
             bool ok = string.IsNullOrWhiteSpace(error) && !string.IsNullOrWhiteSpace(code);
             string html = ok
                 ? """
-                  <!DOCTYPE html><html><body style="font-family:Segoe UI,sans-serif;background:#171615;color:#EDE8E3;padding:48px;text-align:center">
-                  <h2 style="color:#B8924A">Connected to Axiom</h2>
+                  <!DOCTYPE html><html><body style="font-family:Segoe UI,sans-serif;background:#161716;color:#ECEDEA;padding:48px;text-align:center">
+                  <h2 style="color:#6CC24A">Connected to Yardcat</h2>
                   <p>You can close this tab and return to the app.</p>
                   <script>setTimeout(function(){try{window.close()}catch(e){}},1200)</script>
                   </body></html>
                   """
-                : "<html><body style='font-family:Segoe UI;background:#171615;color:#EDE8E3;padding:40px'><h2>Sign-in failed</h2><p>"
+                : "<html><body style='font-family:Segoe UI;background:#161716;color:#ECEDEA;padding:40px'><h2>Sign-in failed</h2><p>"
                   + WebUtility.HtmlEncode(error ?? "Missing code") + "</p></body></html>";
 
-            byte[] buffer = Encoding.UTF8.GetBytes(html);
-            context.Response.ContentType = "text/html; charset=utf-8";
-            context.Response.ContentLength64 = buffer.Length;
-            context.Response.StatusCode = ok ? 200 : 400;
-            await context.Response.OutputStream.WriteAsync(buffer, token).ConfigureAwait(false);
-            context.Response.OutputStream.Close();
-            listener.Stop();
+            await request.AnswerAsync(ok ? 200 : 400, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html)).ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(error))
                 throw new InvalidOperationException("Todoist authorization failed: " + error);

@@ -111,16 +111,16 @@ namespace Malx_AI
             ToggleButton.ToolTip = $"Effort: {name}. Click to switch level.";
 
             int activeBars = (int)level + 1;
-            Brush activeBrush = FindResourceBrush("PrimaryAccentBrush", Colors.Goldenrod);
-            Brush inactiveBrush = FindResourceBrush("BorderStrongBrush", Color.FromRgb(75, 66, 57));
+            Brush activeBrush = FindResourceBrush("PrimaryAccentBrush", Color.FromRgb(0x6C, 0xC2, 0x4A));
+            Brush inactiveBrush = FindResourceBrush("BorderStrongBrush", Color.FromRgb(71, 82, 58));
             Bar1.Background = activeBars >= 1 ? activeBrush : inactiveBrush;
             Bar2.Background = activeBars >= 2 ? activeBrush : inactiveBrush;
             Bar3.Background = activeBars >= 3 ? activeBrush : inactiveBrush;
             Bar4.Background = activeBars >= 4 ? activeBrush : inactiveBrush;
             Bar5.Background = activeBars >= 5 ? activeBrush : inactiveBrush;
 
-            Brush selectedBg = FindResourceBrush("AccentSoftBrush", Color.FromRgb(58, 50, 38));
-            Brush selectedBorder = FindResourceBrush("PrimaryAccentBrush", Colors.Goldenrod);
+            Brush selectedBg = FindResourceBrush("AccentSoftBrush", Color.FromRgb(34, 56, 15));
+            Brush selectedBorder = FindResourceBrush("PrimaryAccentBrush", Color.FromRgb(0x6C, 0xC2, 0x4A));
             Button[] options = [OptionLight, OptionMedium, OptionHigh, OptionExtraHigh, OptionUltra];
             for (int i = 0; i < options.Length; i++)
             {

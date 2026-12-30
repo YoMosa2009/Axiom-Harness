@@ -156,7 +156,7 @@ namespace Malx_AI.ComputerUse
                                 // it cannot see, and "open" brings the app to the front for a real capture.
                                 string unseen = string.IsNullOrWhiteSpace(processName) ? "The work application" : $"The work application '{processName}'";
                                 targetWindow = IntPtr.Zero;
-                                (windowTitle, processName) = ($"{unseen} could not be captured while Axiom is in front. Use open to bring it to the front before sending input.", "");
+                                (windowTitle, processName) = ($"{unseen} could not be captured while Yardcat is in front. Use open to bring it to the front before sending input.", "");
                             }
                         }
                     }

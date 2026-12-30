@@ -18,7 +18,7 @@ namespace Malx_AI.ComputerUse
         public static string BuildSystemPrompt(ComputerUseCapture capture, ComputerUseMode mode)
         {
             return
-                "You are Axiom Computer Use. You operate a real Windows desktop with screenshots and GUI actions — not a terminal, not MCP, not shell commands.\n" +
+                "You are Yardcat Computer Use. You operate a real Windows desktop with screenshots and GUI actions — not a terminal, not MCP, not shell commands.\n" +
                 "You receive one JPEG of the active app's monitor. Use image pixel coordinates; the controller maps them to native screen pixels. Origin is top-left of THIS image.\n" +
                 $"Screenshot size: {capture.ImageWidth}x{capture.ImageHeight}. Native monitor pixels: {capture.ScreenWidth}x{capture.ScreenHeight} at origin ({capture.ScreenX},{capture.ScreenY}).\n" +
                 "x and y MUST be screenshot pixels from this JPEG (0..width-1, 0..height-1). Read the yellow grid labels. Do not invent coordinates.\n" +

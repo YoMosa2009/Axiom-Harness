@@ -20,7 +20,7 @@ namespace Malx_AI
     internal static class AxiomDialog
     {
         public static MessageBoxResult Show(string text) =>
-            Show(null, text, "Axiom", MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None);
+            Show(null, text, "Yardcat", MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None);
 
         public static MessageBoxResult Show(string text, string caption) =>
             Show(null, text, caption, MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.None);
@@ -48,7 +48,7 @@ namespace Malx_AI
             {
                 if (app.TryFindResource("NotebookBackgroundBrush") is not Brush)
                     return Stock(owner, text, caption, buttons, image, defaultResult);
-                return ShowThemed(owner, text ?? string.Empty, caption ?? "Axiom", buttons, image, defaultResult);
+                return ShowThemed(owner, text ?? string.Empty, caption ?? "Yardcat", buttons, image, defaultResult);
             }
             catch (Exception)
             {
@@ -199,10 +199,10 @@ namespace Malx_AI
         internal static string CleanCaption(string caption)
         {
             string c = (caption ?? string.Empty).Trim();
-            foreach (string prefix in new[] { "Axiom — ", "Axiom - ", "Axiom: " })
+            foreach (string prefix in new[] { "Yardcat — ", "Yardcat - ", "Yardcat: " })
                 if (c.StartsWith(prefix, StringComparison.Ordinal) && c.Length > prefix.Length)
                     return c[prefix.Length..];
-            return c.Length == 0 ? "Axiom" : c;
+            return c.Length == 0 ? "Yardcat" : c;
         }
 
         private static ControlTemplate PlainTextBoxTemplate()

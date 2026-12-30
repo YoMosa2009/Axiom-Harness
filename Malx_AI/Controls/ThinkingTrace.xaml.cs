@@ -382,8 +382,8 @@ namespace Malx_AI.Controls
         {
             if (_shimmerBrush == null)
                 return;
-            Color ink = (GetValue(InkProperty) as SolidColorBrush)?.Color ?? Color.FromRgb(0xED, 0xE8, 0xE3);
-            Color muted = (GetValue(MutedInkProperty) as SolidColorBrush)?.Color ?? Color.FromRgb(0x8A, 0x82, 0x79);
+            Color ink = (GetValue(InkProperty) as SolidColorBrush)?.Color ?? Color.FromRgb(0xED, 0xF0, 0xE6);
+            Color muted = (GetValue(MutedInkProperty) as SolidColorBrush)?.Color ?? Color.FromRgb(0x85, 0x8E, 0x79);
             GradientStopCollection stops = _shimmerBrush.GradientStops;
             stops[0].Color = muted;
             stops[1].Color = muted;

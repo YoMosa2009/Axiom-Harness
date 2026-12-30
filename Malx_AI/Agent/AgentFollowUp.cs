@@ -315,7 +315,7 @@ namespace Malx_AI.Agent
         {
             var facts = RunFacts.From(exchanges);
             var builder = new StringBuilder();
-            builder.AppendLine("[RECORD OF THE PREVIOUS RUN — written by Axiom from the steps that actually ran]");
+            builder.AppendLine("[RECORD OF THE PREVIOUS RUN — written by Yardcat from the steps that actually ran]");
             builder.AppendLine(stoppedOnStepLimit
                 ? "How it ended: it ran out of steps before the model declared the task finished."
                 : "How it ended: the run returned the message below. This alone does not prove the requested result works.");

@@ -138,7 +138,7 @@ public partial class WorkplaceView
                 PostToRunningAgent(display, prompt);
                 return;
             }
-            AppendVisibleNotice("Axiom is still working, so your review comments wait in the message box. Send them when it finishes.");
+            AppendVisibleNotice("Yardcat is still working, so your review comments wait in the message box. Send them when it finishes.");
             if (string.IsNullOrWhiteSpace(QueryInput.Text))
                 QueryInput.Text = prompt;
             return;

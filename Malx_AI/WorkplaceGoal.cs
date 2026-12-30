@@ -128,7 +128,7 @@ namespace Malx_AI
             if (goal.Status == WorkplaceGoalStatus.Active)
             {
                 goal.Status = WorkplaceGoalStatus.Paused;
-                goal.StatusReason = "Paused because Axiom was closed. Files may have changed since.";
+                goal.StatusReason = "Paused because Yardcat was closed. Files may have changed since.";
             }
         }
 
@@ -193,7 +193,7 @@ namespace Malx_AI
             if (Agent.AgentAutonomy.NeedsUser(message))
             {
                 goal.Status = WorkplaceGoalStatus.Paused;
-                goal.StatusReason = "Paused: Axiom needs something from you (see its last message).";
+                goal.StatusReason = "Paused: Yardcat needs something from you (see its last message).";
                 return GoalRunOutcome.PausedNeedsUser;
             }
 

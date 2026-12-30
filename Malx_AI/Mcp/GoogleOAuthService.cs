@@ -24,7 +24,7 @@ namespace Malx_AI.Mcp
 
         private static HttpClient CreateHttpClient()
         {
-            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+            var client = new HttpClient(McpHttp.CreateHandler()) { Timeout = TimeSpan.FromSeconds(45) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-MCP/1.0");
             return client;
         }
@@ -48,12 +48,9 @@ namespace Malx_AI.Mcp
             string state = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-            using var listener = new HttpListener();
-            int port = PickFreePort();
+            using var server = new LoopbackServer();
             // Trailing slash is required — must match redirect_uri sent to Google exactly.
-            string redirectUri = $"http://127.0.0.1:{port}/oauth2/callback/";
-            listener.Prefixes.Add(redirectUri);
-            listener.Start();
+            string redirectUri = $"http://127.0.0.1:{server.Port}/oauth2/callback/";
 
             string scopeParam = string.Join(' ', scopes);
             string authUrl =
@@ -73,11 +70,7 @@ namespace Malx_AI.Mcp
 
             try
             {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = authUrl,
-                    UseShellExecute = true
-                });
+                McpHttp.OpenBrowser(authUrl);
             }
             catch (Exception ex)
             {
@@ -89,32 +82,26 @@ namespace Malx_AI.Mcp
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeoutCts.CancelAfter(TimeSpan.FromMinutes(5));
 
-            HttpListenerContext context;
+            LoopbackRequest request;
             try
             {
-                context = await listener.GetContextAsync().WaitAsync(timeoutCts.Token).ConfigureAwait(false);
+                request = (await server.NextAsync(new Uri(redirectUri).AbsolutePath, timeoutCts.Token).ConfigureAwait(false))!;
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
                 throw new TimeoutException("Google sign-in timed out. Click Connect again and complete login in the browser.");
             }
 
-            string? code = context.Request.QueryString["code"];
-            string? returnedState = context.Request.QueryString["state"];
-            string? error = context.Request.QueryString["error"];
+            string? code = request.Query("code");
+            string? returnedState = request.Query("state");
+            string? error = request.Query("error");
 
             bool success = string.IsNullOrWhiteSpace(error) && !string.IsNullOrWhiteSpace(code);
             string html = success
                 ? BuildSuccessHtml()
                 : BuildFailureHtml(error ?? "Missing authorization code.");
 
-            byte[] buffer = Encoding.UTF8.GetBytes(html);
-            context.Response.ContentType = "text/html; charset=utf-8";
-            context.Response.ContentLength64 = buffer.Length;
-            context.Response.StatusCode = success ? 200 : 400;
-            await context.Response.OutputStream.WriteAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false);
-            context.Response.OutputStream.Close();
-            listener.Stop();
+            await request.AnswerAsync(success ? 200 : 400, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html)).ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(error))
                 throw new InvalidOperationException("Google authorization failed: " + error);
@@ -193,20 +180,20 @@ namespace Malx_AI.Mcp
         {
             return """
                 <!DOCTYPE html>
-                <html><head><meta charset="utf-8"/><title>Connected — Axiom</title>
+                <html><head><meta charset="utf-8"/><title>Connected — Yardcat</title>
                 <style>
-                  body{font-family:'Segoe UI',system-ui,sans-serif;background:#171615;color:#EDE8E3;
+                  body{font-family:'Segoe UI',system-ui,sans-serif;background:#161716;color:#ECEDEA;
                        display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-                  .card{background:#211F1D;border:1px solid #B8924A;border-radius:16px;padding:36px 40px;
+                  .card{background:#1C1D1C;border:1px solid #6CC24A;border-radius:16px;padding:36px 40px;
                         max-width:420px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
-                  h1{color:#B8924A;font-size:22px;font-weight:600;margin:0 0 12px}
-                  p{color:#B0A89F;font-size:14px;line-height:1.5;margin:0}
+                  h1{color:#6CC24A;font-size:22px;font-weight:600;margin:0 0 12px}
+                  p{color:#A3A6A0;font-size:14px;line-height:1.5;margin:0}
                   .check{font-size:40px;margin-bottom:12px}
                 </style></head>
                 <body><div class="card">
                   <div class="check">✓</div>
                   <h1>You're connected</h1>
-                  <p>Return to Axiom — this tab can be closed.</p>
+                  <p>Return to Yardcat — this tab can be closed.</p>
                 </div>
                 <script>setTimeout(function(){ try{ window.close(); }catch(e){} }, 1200);</script>
                 </body></html>
@@ -216,10 +203,10 @@ namespace Malx_AI.Mcp
         private static string BuildFailureHtml(string error)
         {
             return "<!DOCTYPE html><html><head><meta charset='utf-8'/><title>Sign-in failed</title></head>"
-                + "<body style=\"font-family:Segoe UI,sans-serif;background:#171615;color:#EDE8E3;padding:48px\">"
+                + "<body style=\"font-family:Segoe UI,sans-serif;background:#161716;color:#ECEDEA;padding:48px\">"
                 + "<h2 style=\"color:#E07070\">Sign-in did not complete</h2>"
                 + "<p>" + WebUtility.HtmlEncode(error) + "</p>"
-                + "<p style=\"color:#B0A89F\">Return to Axiom and try Connect again.</p></body></html>";
+                + "<p style=\"color:#A3A6A0\">Return to Yardcat and try Connect again.</p></body></html>";
         }
 
         private static async Task<McpTokenBundle> ExchangeCodeAsync(
@@ -307,15 +294,6 @@ namespace Malx_AI.Mcp
         private static string Base64Url(byte[] bytes)
         {
             return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        }
-
-        private static int PickFreePort()
-        {
-            var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
         }
 
         private static string Truncate(string text, int max)

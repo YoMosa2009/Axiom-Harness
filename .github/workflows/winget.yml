@@ -1,7 +1,7 @@
 name: Publish to WinGet
 
 # Automatically opens a microsoft/winget-pkgs update PR after a signed GitHub Release is published.
-# Requires YoMosa2009.Axiom's initial listing in microsoft/winget-pkgs and repository secret WINGET_TOKEN
+# Requires YoMosa2009.Yardcat's initial listing in microsoft/winget-pkgs and repository secret WINGET_TOKEN
 # (a classic GitHub PAT with public_repo scope). Until WINGET_TOKEN is set, runs skip cleanly.
 on:
   release:
@@ -53,7 +53,7 @@ jobs:
           if ($ver -notmatch '^\d+\.\d+\.\d+$') {
             throw "Expected MAJOR.MINOR.PATCH version; found '$raw'."
           }
-          $assetName = "Axiom-Setup-v$ver-win-x64.exe"
+          $assetName = "Yardcat-Setup-v$ver-win-x64.exe"
           & gh release download "v$ver" --repo "${{ github.repository }}" --pattern $assetName --dir "$env:RUNNER_TEMP"
           if ($LASTEXITCODE -ne 0) {
             throw "Release v$ver does not contain expected installer asset '$assetName'."
@@ -79,7 +79,7 @@ jobs:
             $exe = Join-Path $env:RUNNER_TEMP "wingetcreate.exe"
             Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile $exe
           }
-          & $exe update YoMosa2009.Axiom `
+          & $exe update YoMosa2009.Yardcat `
             --version "${{ steps.meta.outputs.version }}" `
             --urls "${{ steps.meta.outputs.installer_url }}" `
             --submit `

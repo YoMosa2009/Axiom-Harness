@@ -29,11 +29,13 @@ internal sealed class SmtpAxiomSignInEmail(
     public async Task SendCodeAsync(string email, string code, CancellationToken cancellationToken)
     {
         using var smtp = new SmtpClient(host, port) { EnableSsl = true, Credentials = new NetworkCredential(user, password) };
-        using var message = new MailMessage(from, email, "Your Axiom sign-in code",
-            $"Enter this code in Axiom to create or recover access to your account:\r\n\r\n{code}\r\n\r\n"
-            + "The code expires in 15 minutes and can only be used once. Use it only if you requested it.");
+        using MailMessage message = Message(from, email, code);
         await smtp.SendMailAsync(message, cancellationToken);
     }
+
+    internal static MailMessage Message(string from, string email, string code) => new(from, email, "Your Yardcat sign-in code",
+        $"Enter this code in Yardcat to create or recover access to your account:\r\n\r\n{code}\r\n\r\n"
+        + "The code expires in 15 minutes and can only be used once. Use it only if you requested it.");
 
     private static string Required(string name)
         => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value

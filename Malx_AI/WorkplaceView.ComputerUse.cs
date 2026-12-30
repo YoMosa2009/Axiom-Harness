@@ -90,7 +90,7 @@ namespace Malx_AI
             if (!capability.CanRun)
             {
                 string suggestion = !_isCloudModeEnabled
-                    ? "\n\nTip: In Settings → Cloud AI, Axiom Cloud (DeepSeek 4.1F-1017, $9/mo) includes vision and @ComputerUse out of the box."
+                    ? "\n\nTip: In Settings → Cloud AI, Yardcat Cloud (DeepSeek 4.1F-1017, $9/mo) includes vision and @ComputerUse out of the box."
                     : string.Empty;
                 AppendVisibleNotice(capability.Reason + suggestion);
                 FinishComputerUseRunUi();
@@ -168,7 +168,7 @@ namespace Malx_AI
             }
 
             RelayStatusBlock.Text = "Computer Use running…";
-            PublishCouncilPetStatus("Computer Use", "Operating the desktop.");
+            _pipelineStage = "Using the desktop.";
             const string runTitle = "Computer Use";
             AgentRunCard runCard = StartAgentRunCard(goal, runTitle);
 
@@ -216,13 +216,14 @@ namespace Malx_AI
 
                 _computerUseSummary = result.Summary;
                 ConversationEvidence.Current?.Record("Computer Use result", result.Summary);
+                _lastRunFailed = !result.Completed;
                 CompleteAgentRunCard(runCard, result.Summary);
                 _chatHistory.Add(("assistant", result.Summary));
                 LogActivity($"Computer Use {(result.Completed ? "completed" : "stopped unfinished")} after {result.Steps} step(s). {result.Summary}");
                 if (!token.IsCancellationRequested)
                     CouncilRunFinished?.Invoke(result.Completed
                         ? "Computer Use finished."
-                        : "Computer Use stopped before completion. Open Axiom to review.");
+                        : "Computer Use stopped before completion. Open Yardcat to review.");
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -233,6 +234,7 @@ namespace Malx_AI
             catch (Exception ex)
             {
                 await BackendLogService.LogErrorAsync("Workplace.ComputerUse", ex);
+                _lastRunFailed = true;
                 CompleteAgentRunCard(runCard, "Computer Use failed: " + ex.Message);
                 if (!token.IsCancellationRequested)
                     CouncilRunFinished?.Invoke("Computer Use stopped with an error.");

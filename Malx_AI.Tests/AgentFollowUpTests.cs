@@ -502,6 +502,8 @@ namespace Malx_AI.Tests
         [InlineData("[Native]::SetWindowPos($handle, 0, 0, 0, 0, 0, 0)")]
         [InlineData("(New-Object -ComObject Shell.Application).MinimizeAll()")]
         [InlineData("$app.CloseMainWindow()")]
+        [InlineData("Add-Type -AssemblyName UIAutomationClient; [System.Windows.Automation.AutomationElement]::RootElement")]
+        [InlineData("python -c \"import pyautogui; pyautogui.click(5, 5)\"")]
         public async Task WindowControlCommandsAreBlockedBeforeTheirFirstExecution(string command)
         {
             foreach (string tool in new[] { AgentToolNames.RunCommand, AgentToolNames.StartBackgroundTask })

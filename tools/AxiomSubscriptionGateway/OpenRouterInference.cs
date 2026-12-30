@@ -228,7 +228,7 @@ internal sealed class OpenRouterInference
                 "axiom_weekly_limit_reached", 429);
         }
         if (reserve.Status != ReserveStatus.Reserved)
-            return LocalGateway.Error("Axiom's allowance is too low to start this request.", "axiom_allowance_exhausted", 402);
+            return LocalGateway.Error("Yardcat's allowance is too low to start this request.", "axiom_allowance_exhausted", 402);
 
         // Once dispatched, continue reading the upstream receipt if the desktop disconnects.
         // Release an unconfirmed hold only after a definitive reject or confirmed cost.

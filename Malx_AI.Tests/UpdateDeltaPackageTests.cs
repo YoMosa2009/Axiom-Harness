@@ -36,6 +36,7 @@ namespace Malx_AI.Tests
 
         private static Dictionary<string, string> Release(string version) => new()
         {
+            ["Yardcat.exe"] = "exe " + version,
             ["Axiom Harness.exe"] = "exe " + version,
             ["Malx_AI.exe"] = "exe " + version,
             ["Malx_AI.dll"] = "app " + version,
@@ -71,11 +72,13 @@ namespace Malx_AI.Tests
         [Fact]
         public void TheNewPackageIsRebuiltFromTheChangedFilesAndTheInstalledCopy()
         {
-            string installed = MakePayload("installed", Release("1.14.0"));
+            var before = Release("1.14.0");
+            before.Remove("Yardcat.exe"); // The installed copy is older than this name.
+            string installed = MakePayload("installed", before);
             string next = MakePayload("next", Release("1.15.0"));
             string delta = MakeDelta(installed, next, new Version(1, 14, 0), new Version(1, 15, 0));
 
-            Assert.Equal(4, Directory.GetFiles(delta, "*", SearchOption.AllDirectories).Length - 1);
+            Assert.Equal(5, Directory.GetFiles(delta, "*", SearchOption.AllDirectories).Length - 1);
 
             string payload = Path.Combine(_root, "payload");
             UpdateDeltaPackage.BuildPayload(delta, installed, payload, new Version(1, 14, 0), new Version(1, 15, 0), CancellationToken.None);

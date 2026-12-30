@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using static Malx_AI.ChatToolSet;
+using static Malx_AI.PythonSandboxCode;
 
 namespace Malx_AI
 {
@@ -85,9 +87,9 @@ namespace Malx_AI
                 PluginsButtonBadge.Visibility = attachedPlugins > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (SkillsFlyoutSummaryText != null)
-                SkillsFlyoutSummaryText.Text = attachedSkills == 0 ? "No Skills attached" : $"{attachedSkills} attached globally";
+                SkillsFlyoutSummaryText.Text = CapabilityPanelText.Summary(attachedSkills, "No Skills attached");
             if (PluginsFlyoutSummaryText != null)
-                PluginsFlyoutSummaryText.Text = attachedPlugins == 0 ? "No Plugins attached" : $"{attachedPlugins} attached globally";
+                PluginsFlyoutSummaryText.Text = CapabilityPanelText.Summary(attachedPlugins, "No Plugins attached");
         }
 
         private void RefreshSkillsPanel()
@@ -133,9 +135,7 @@ namespace Malx_AI
                     draft.ActivationTerms,
                     draft.DeliverableFormat);
                 RefreshCapabilityUi();
-                ShowTransientStatus(created.RendersToCanvas
-                    ? $"Created and attached custom Skill: {created.Name}. It renders in Project Canvas."
-                    : $"Created and attached custom Skill: {created.Name}.");
+                ShowTransientStatus(CapabilityPanelText.Created(created));
             }
             catch (Exception ex)
             {

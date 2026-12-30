@@ -47,8 +47,6 @@ namespace Malx_AI
             Critic
         }
 
-        public event Action<bool>? CouncilPetToggleRequested;
-        public event Action<string, string>? CouncilPetStatusChanged;
         public event Action<string>? CouncilRunFinished;
         public event Action? ManagedUsageChanged;
 
@@ -61,31 +59,6 @@ namespace Malx_AI
             }
         }
 
-        public void SetCouncilPetEnabled(bool enabled)
-        {
-            _isCouncilPetEnabled = enabled;
-            RefreshCouncilPetToggleUi();
-            PublishCouncilPetStatus(enabled ? "Council Bit" : "Council", enabled ? "Watching the council." : "Hidden.");
-        }
-
-        private void RefreshCouncilPetToggleUi()
-        {
-            if (FindName("CouncilPetToggleButton") is not Button petButton)
-                return;
-
-            petButton.Content = _isCouncilPetEnabled ? "Bit On" : "Bit";
-            petButton.Opacity = _isCouncilPetEnabled ? 1.0 : 0.68;
-            petButton.ToolTip = _isCouncilPetEnabled
-                ? "Hide the Council Bit status companion"
-                : "Show the draggable Council Bit status companion";
-        }
-
-        private void PublishCouncilPetStatus(string role, string message)
-        {
-            if (_isCouncilPetEnabled)
-                CouncilPetStatusChanged?.Invoke(role, message);
-        }
-
         private void RefreshWorkplaceWebToggleUi()
         {
             if (WebSearchToggleButton == null)
@@ -94,11 +67,11 @@ namespace Malx_AI
             WebSearchToggleButton.Opacity = _isWebSearchEnabled ? 1.0 : 0.55;
             WebSearchMenuStateText.Text = _isWebSearchEnabled ? "Web search · On" : "Web search · Off";
             WebSearchToggleButton.Background = _isWebSearchEnabled
-                ? (TryFindResource("AccentSoftBrush") as Brush ?? AppTheme.Brush("#3A3226"))
-                : (TryFindResource("NotebookSurfaceBrush") as Brush ?? AppTheme.Brush("#211F1D"));
+                ? (TryFindResource("AccentSoftBrush") as Brush ?? AppTheme.Brush("#283026"))
+                : (TryFindResource("NotebookSurfaceBrush") as Brush ?? AppTheme.Brush("#1C1D1C"));
             WebSearchToggleButton.BorderBrush = _isWebSearchEnabled
-                ? (TryFindResource("PrimaryAccentBrush") as Brush ?? AppTheme.Brush("#B8924A"))
-                : (TryFindResource("NotebookBorderBrush") as Brush ?? AppTheme.Brush("#302D2A"));
+                ? (TryFindResource("PrimaryAccentBrush") as Brush ?? AppTheme.Brush("#6CC24A"))
+                : (TryFindResource("NotebookBorderBrush") as Brush ?? AppTheme.Brush("#323432"));
             WebSearchToggleButton.ToolTip = _isWebSearchEnabled
                 ? "Web Search tool enabled"
                 : "Web Search tool disabled";
@@ -355,7 +328,7 @@ namespace Malx_AI
             {
                 return CanUseCloudCouncil
                     ? $"Cloud {(_isSingleModelMode ? "agent" : "council")} · {WorkplaceCloudRoleDisplayName}"
-                    : $"Cloud {(_isSingleModelMode ? "agent" : "council")} unavailable · sign in to Axiom, add an OpenRouter key, or configure Hybrid Local in Settings";
+                    : $"Cloud {(_isSingleModelMode ? "agent" : "council")} unavailable · sign in to Yardcat, add an OpenRouter key, or configure Hybrid Local in Settings";
             }
 
             return _isSingleModelMode ? "Single agent mode" : "Adaptive mode";
@@ -451,6 +424,12 @@ namespace Malx_AI
                 string connectorInstruction = _mcpConnectorService.BuildSystemInstruction(mentionedHandles, cloudModeActive: true);
                 if (!string.IsNullOrWhiteSpace(connectorInstruction))
                     cloudSystemPrompt += "\n\n" + connectorInstruction;
+            }
+            if (_ownServers != null)
+            {
+                await _ownServers.RefreshAsync(token);
+                if (_ownServers.Instruction.Length > 0)
+                    cloudSystemPrompt += "\n\n" + _ownServers.Instruction;
             }
             if (role == CouncilRole.Builder && _isSingleModelMode)
             {
@@ -578,7 +557,7 @@ namespace Malx_AI
 
             if (_isSingleModelMode && role == CouncilRole.Builder)
             {
-                return "You are Axiom's single agentic workplace model. Complete the user's request yourself from start to finish. " +
+                return "You are Yardcat's single agentic workplace model. Complete the user's request yourself from start to finish. " +
                     "Plan privately, use any provided tool only when it helps inspect or verify real information, and return exactly one complete final deliverable. " +
                     (context?.IsWorkspaceTask == true
                         ? "For a connected-codebase change, the final response must be one valid [[AXIOM_CODEBASE_PATCH]] envelope and nothing else. "
@@ -1113,6 +1092,7 @@ namespace Malx_AI
                 foreach (McpToolDefinition mcpTool in _mcpConnectorService.GetActiveTools(null))
                     defs.Add(new OpenRouterToolDefinition(mcpTool.Name, mcpTool.Description, mcpTool.ParametersSchema));
             }
+            defs.AddRange(_ownServers?.Definitions ?? []);
 
             if (_connectedWorkspace.CodebaseEditAccessEnabled)
             {
@@ -1339,6 +1319,15 @@ namespace Malx_AI
                     string query = root.TryGetProperty("query", out JsonElement lq) ? lq.GetString() ?? string.Empty : string.Empty;
                     WorkspaceReadToolResult result = _workspaceAccessService.ListFilesForTool(_connectedWorkspace, query);
                     return result.Output;
+                }
+
+                if (_ownServers?.Has(name) == true)
+                {
+                    // A goal run has nobody watching, so it gets no yes.
+                    Func<string, Task<bool>>? confirm = _goalRunInFlight ? null : question => Dispatcher.InvokeAsync(() => AxiomDialog.Show(
+                        Window.GetWindow(this), question + "\n\nAllow it?", "Allow this action?",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes).Task;
+                    return await _ownServers.InvokeAsync(name, toolCall.ArgumentsJson, confirm, token);
                 }
 
                 if (_mcpConnectorService != null
@@ -2074,7 +2063,7 @@ namespace Malx_AI
 
             var profile = HardwareProfiler.Capture();
             bool gpuMode = InferenceBackendService.CurrentMode == InferenceComputeMode.GpuAccelerated
-                && profile.HasNvidiaGpu
+                && profile.HasUsableGpu
                 && profile.AvailableVramBytes > 0;
 
             long freeBytes = gpuMode
@@ -2259,6 +2248,7 @@ namespace Malx_AI
                     Timestamp = msg.Timestamp == default ? DateTime.Now : msg.Timestamp,
                     AttachedImagePaths = msg.AttachedImagePaths?.ToList() ?? new List<string>(),
                     FileChanges = msg.FileChanges?.ToList() ?? new List<WorkplaceFileChange>(),
+                    UndoNote = msg.UndoNote ?? string.Empty,
                     ModelLabel = msg.ModelLabel,
                     CheckpointRoot = msg.CheckpointRoot,
                     ThinkingContent = msg.Thinking ?? string.Empty
@@ -2411,7 +2401,7 @@ namespace Malx_AI
             {
                 _council[CouncilRole.Architect].ModelPath = string.IsNullOrWhiteSpace(arch.ModelPath) ? null : arch.ModelPath;
                     _council[CouncilRole.Architect].DisplayName = string.IsNullOrWhiteSpace(arch.DisplayName)
-                        ? (IsQwen3Model(arch.ModelPath) ? ModelInferenceProfiles.DefaultQwen3DisplayName : "No model selected")
+                        ? (IsQwen3Model(arch.ModelPath) ? ModelInferenceProfiles.GetQwen3DisplayName(arch.ModelPath) : "No model selected")
                         : arch.DisplayName;
                 _council[CouncilRole.Architect].Format = ParsePromptFormatByName(arch.Format);
             }
@@ -2419,7 +2409,7 @@ namespace Malx_AI
             {
                 _council[CouncilRole.Builder].ModelPath = string.IsNullOrWhiteSpace(builder.ModelPath) ? null : builder.ModelPath;
                     _council[CouncilRole.Builder].DisplayName = string.IsNullOrWhiteSpace(builder.DisplayName)
-                        ? (IsQwen3Model(builder.ModelPath) ? ModelInferenceProfiles.DefaultQwen3DisplayName : "No model selected")
+                        ? (IsQwen3Model(builder.ModelPath) ? ModelInferenceProfiles.GetQwen3DisplayName(builder.ModelPath) : "No model selected")
                         : builder.DisplayName;
                 _council[CouncilRole.Builder].Format = !string.IsNullOrWhiteSpace(builder.ModelPath)
                     ? DetectPromptFormatFromModel(builder.ModelPath)
@@ -2429,7 +2419,7 @@ namespace Malx_AI
             {
                 _council[CouncilRole.Critic].ModelPath = string.IsNullOrWhiteSpace(critic.ModelPath) ? null : critic.ModelPath;
                     _council[CouncilRole.Critic].DisplayName = string.IsNullOrWhiteSpace(critic.DisplayName)
-                        ? (IsQwen3Model(critic.ModelPath) ? ModelInferenceProfiles.DefaultQwen3DisplayName : "No model selected")
+                        ? (IsQwen3Model(critic.ModelPath) ? ModelInferenceProfiles.GetQwen3DisplayName(critic.ModelPath) : "No model selected")
                         : critic.DisplayName;
                 _council[CouncilRole.Critic].Format = !string.IsNullOrWhiteSpace(critic.ModelPath)
                     ? DetectPromptFormatFromModel(critic.ModelPath)
@@ -2439,7 +2429,7 @@ namespace Malx_AI
             WorkplaceCouncilModelDto singleModel = snapshot.SingleModel ?? new WorkplaceCouncilModelDto();
             _singleModel.ModelPath = string.IsNullOrWhiteSpace(singleModel.ModelPath) ? null : singleModel.ModelPath;
             _singleModel.DisplayName = string.IsNullOrWhiteSpace(singleModel.DisplayName)
-                ? (IsQwen3Model(singleModel.ModelPath) ? ModelInferenceProfiles.DefaultQwen3DisplayName : "No model selected")
+                ? (IsQwen3Model(singleModel.ModelPath) ? ModelInferenceProfiles.GetQwen3DisplayName(singleModel.ModelPath) : "No model selected")
                 : singleModel.DisplayName;
             _singleModel.Format = !string.IsNullOrWhiteSpace(singleModel.ModelPath)
                 ? DetectPromptFormatFromModel(singleModel.ModelPath)
@@ -2646,7 +2636,18 @@ namespace Malx_AI
         private readonly Dictionary<CouncilRole, int> _lastRoleGeneratedTokenCounts = new();
         private bool _autoOptimizeRoleContexts = true;
         private static readonly uint MinRoleContext = 2048;
-        private static readonly uint MaxRoleContext = 32768;
+        // Longer only when the person asked for the longest context; the planner still gives what memory allows.
+        private static uint MaxRoleContext => LocalModelMemory.Context == LocalContextChoice.Longest ? 131072u : 32768u;
+
+        /// <summary>Lets the context sliders reach what <see cref="MaxRoleContext"/> now allows.</summary>
+        public void ApplyContextSliderLimits()
+        {
+            foreach (var slider in new[] { SingleModelContextSlider, GlobalContextSlider, BuilderContextSlider, CriticContextSlider })
+            {
+                if (slider != null)
+                    slider.Maximum = MaxRoleContext;
+            }
+        }
         public bool HasActiveWork => _isProcessing;
         private bool _isProjectCanvasExpanded = true;
         private bool _isProjectCanvasShown = true;
@@ -2745,7 +2746,7 @@ namespace Malx_AI
         private readonly Dictionary<string, WorkplaceChatMessage> _streamingCouncilCards = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, CachedModelEntry> _modelCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly string CouncilKvStateFolder = Path.Combine(AppDataPaths.ChatHistory, "CouncilKvStates");
-        private const string DefaultFirstRunQwen3Guidance = "First run: load Qwen3-4B-Q4_K_M.gguf from Hugging Face (about 2.5 GB) to use the default Axiom Qwen3-4B workplace model profile.";
+        private const string DefaultFirstRunQwen3Guidance = "First run: load Qwen3.5-4B-Q4_K_M.gguf from Hugging Face (about 3 GB) to use the default Yardcat Qwen3.5-4B workplace model profile.";
         private readonly System.Windows.Threading.DispatcherTimer _progressTimer = new();
         private readonly Stopwatch _pipelineStopwatch = new();
         private readonly WorkplaceSessionPersistence _workplacePersistence = new();
@@ -2759,7 +2760,6 @@ namespace Malx_AI
         private string _lastCriticRawOutput = "";
         private string _lastSandboxOutput = "";
         private string _lastFinalOutput = "";
-        private bool _isCouncilPetEnabled;
         private ArtifactRenderInfo _canvasArtifact = ArtifactRenderInfo.None(string.Empty);
         private bool _isCanvasPreviewMode;
         private bool _suppressCanvasNativePreviewForOverlay;
@@ -2847,14 +2847,7 @@ namespace Malx_AI
             "from the text, and do NOT introduce any fact, name, date, number, event, or claim that the document does " +
             "not support. If the document lacks something needed to answer, say so plainly instead of inventing it.";
 
-        private static bool IsQwen3Model(string modelFilePath)
-        {
-            if (string.IsNullOrWhiteSpace(modelFilePath))
-                return false;
-
-            string fileName = Path.GetFileName(modelFilePath);
-            return fileName.Contains("qwen3", StringComparison.OrdinalIgnoreCase);
-        }
+        private static bool IsQwen3Model(string modelFilePath) => LocalChatPrompting.IsQwen3Model(modelFilePath);
 
         private static string BuildQwen3SystemPrompt(string baseSystemPrompt, bool thinkingEnabled)
         {
@@ -2952,7 +2945,7 @@ namespace Malx_AI
         private void ApplyQwen3DefaultCouncilProfile(CouncilRole role, string modelPath)
         {
             _council[role].DisplayName = IsQwen3Model(modelPath)
-                ? ModelInferenceProfiles.DefaultQwen3DisplayName
+                ? ModelInferenceProfiles.GetQwen3DisplayName(modelPath)
                 : Path.GetFileNameWithoutExtension(modelPath);
             _council[role].Format = DetectPromptFormatFromModel(modelPath);
         }
@@ -3295,7 +3288,6 @@ namespace Malx_AI
             RefreshWorkplaceCloudModeUi();
             RefreshWorkplaceWebToggleUi();
             RefreshCodebaseAccessUi();
-            RefreshCouncilPetToggleUi();
             InitializeWorkplaceCapabilities();
             InitializeAgentUi();
             InitializeOverhaulFeatures();
@@ -3828,7 +3820,7 @@ namespace Malx_AI
             // VRAM/RAM), and on flash-attention GPUs the q8_0 KV cache lets far more of this window
             // actually fit — so requesting big here is safe: it can only be granted when it fits.
             uint fileSizeCeiling = MaxRoleContext;
-            if (!string.IsNullOrWhiteSpace(modelPath) && File.Exists(modelPath))
+            if (LocalModelMemory.Context == LocalContextChoice.Automatic && !string.IsNullOrWhiteSpace(modelPath) && File.Exists(modelPath))
             {
                 long fileBytes = new FileInfo(modelPath).Length;
                 fileSizeCeiling = fileBytes switch
@@ -4104,7 +4096,7 @@ namespace Malx_AI
             Color meterColor = percent switch
             {
                 >= 90 => Color.FromRgb(201, 106, 91),
-                >= 75 => Color.FromRgb(184, 146, 74),
+                >= 75 => Color.FromRgb(224, 160, 48),
                 _ => Color.FromRgb(95, 175, 125)
             };
             var brush = AppBrushCache.Get(meterColor);
@@ -4949,7 +4941,7 @@ namespace Malx_AI
         private void StopMessage_Click(object sender, RoutedEventArgs e)
         {
             RelayStatusBlock.Text = "Stopping…";
-            PublishCouncilPetStatus(_isSingleModelMode ? "Agent" : "Council", "Stopping the run.");
+            _lastRunStopped = _isProcessing;
             StopButton.IsEnabled = false;
             NoteAgentStopRequested();
             _cancellationTokenSource?.Cancel();
@@ -4966,10 +4958,9 @@ namespace Malx_AI
                 : "Web Search tool disabled for Agentic Pause.");
         }
 
-        private void CouncilPetToggleButton_Click(object sender, RoutedEventArgs e)
-        {
-            CouncilPetToggleRequested?.Invoke(!_isCouncilPetEnabled);
-        }
+        private OwnMcpServers? _ownServers;
+
+        internal void SetOwnServers(OwnMcpServers? servers) => _ownServers = servers;
 
         internal void SetMcpConnectorService(McpConnectorService? service)
         {
@@ -5087,7 +5078,7 @@ namespace Malx_AI
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ResizeMode = ResizeMode.NoResize,
                 Background = AppTheme.Brush(p => p.Background),
-                Foreground = new SolidColorBrush(Color.FromRgb(237, 232, 227)),
+                Foreground = new SolidColorBrush(Color.FromRgb(237, 240, 230)),
                 ShowInTaskbar = false
             };
 
@@ -5497,7 +5488,7 @@ namespace Malx_AI
             panel.Children.Add(new TextBlock
             {
                 Text = $"{fileCount:n0} file change(s)",
-                Foreground = new SolidColorBrush(Color.FromRgb(237, 232, 227)),
+                Foreground = new SolidColorBrush(Color.FromRgb(237, 240, 230)),
                 FontWeight = FontWeights.SemiBold,
                 FontSize = 14
             });
@@ -5542,7 +5533,7 @@ namespace Malx_AI
             row.Children.Add(new TextBlock
             {
                 Text = $"{patch.RelativePath}  ({patch.Action})",
-                Foreground = new SolidColorBrush(Color.FromRgb(237, 232, 227)),
+                Foreground = new SolidColorBrush(Color.FromRgb(237, 240, 230)),
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 12,
@@ -7133,7 +7124,7 @@ namespace Malx_AI
             if (string.IsNullOrWhiteSpace(_connectedWorkspace.RootPath))
                 return new WorkspaceGitCheckpointResult(false, false, false, true, "No local Git workspace is connected.");
 
-            string message = "Axiom auto-apply checkpoint " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            string message = "Yardcat auto-apply checkpoint " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
             return _workspaceAccessService.CreateGitCheckpointCommit(_connectedWorkspace.RootPath, message);
         }
 
@@ -7456,7 +7447,7 @@ namespace Malx_AI
             LoadManagedEndpointForWorkplace();
             if (!_openRouterChatService.HasValidCloudCredential)
             {
-                AppendChat("error", "Workplace cloud mode needs an Axiom subscription or a valid OpenRouter API key in Settings.");
+                AppendChat("error", "Workplace cloud mode needs a Yardcat subscription or a valid OpenRouter API key in Settings.");
                 return;
             }
 
@@ -8165,8 +8156,8 @@ namespace Malx_AI
                 $"CANVAS ENVIRONMENT: The artifact renders inside a {viewportWidth}px wide × {viewportHeight}px tall WebView2 pane. " +
                 "The pane is user-resizable (roughly 300–730px wide), so the layout must be fluid: width:100%, max-width:100%, box-sizing:border-box on all containers; never fix outer widths in pixels. " +
                 $"Vertical scrolling is allowed, but the most important content must be visible within the first {viewportHeight}px. " +
-                "THEME: The host pane behind the artifact is DARK (#171615). ALWAYS set an explicit background-color and text color on body — never rely on browser defaults (default black text becomes invisible on the dark backdrop). " +
-                "Either design a dark theme matching the host (background #171615 or #211F1D, text #D1D3DF, headings #D5DAD3, borders #2D3139, accent #B8924A) or a deliberate light card (background #ffffff, text #1a1a1a). " +
+                "THEME: The host pane behind the artifact is DARK (#161716). ALWAYS set an explicit background-color and text color on body — never rely on browser defaults (default black text becomes invisible on the dark backdrop). " +
+                "Either design a dark theme matching the host (background #161716 or #1C1D1C, text #D1D3DF, headings #D6D8D4, borders #2D3139, accent #6CC24A) or a deliberate light card (background #ffffff, text #1a1a1a). " +
                 "LEGIBILITY: base font-size at least 14px, line-height at least 1.5, font-family 'Segoe UI', sans-serif as the default; 12–16px padding inside the root container; keep at least 4.5:1 contrast between text and its background; make headings clearly larger than body text. " +
                 "CONTROLS: buttons and inputs at least 32px tall with visible borders or fills and width:100%/max-width:100% so they never overflow.";
         }
@@ -8203,7 +8194,7 @@ namespace Malx_AI
                     formatHint,
                 CouncilRole.Critic =>
                     "\n[PROJECT CANVAS ARTIFACT REQUEST] Review the Builder output as a renderable artifact deliverable. " +
-                    $"It will render in a {viewportWidth}px wide pane whose host background is dark (#171615). " +
+                    $"It will render in a {viewportWidth}px wide pane whose host background is dark (#161716). " +
                     "The Builder source may be raw HTML/SVG/JS because the pipeline strips code fences before rendering; do not fail valid raw artifact source solely for missing markdown fences. " +
                     "Check that: (1) the output is one complete artifact source, not prose or multiple alternatives, " +
                     "(2) it matches the requested visual/task outcome, " +
@@ -8993,7 +8984,7 @@ namespace Malx_AI
                     "For dynamic visuals, simulations, calculators, animated scenes, or artifacts with changing numeric readouts, use ```html with inline CSS/JS; standalone ```svg is only for static or explicitly SVG deliverables. " +
                     $"SIZING: The canvas viewport is currently {viewportWidth}px wide and user-resizable — use width:100% and box-sizing:border-box throughout; " +
                     "SVG root must have viewBox and width='100%'; HTML5 Canvas must size from container clientWidth. " +
-                    "THEME: the host pane is dark (#171615) — always set an explicit background-color and text color on body; never rely on browser defaults.",
+                    "THEME: the host pane is dark (#161716) — always set an explicit background-color and text color on body; never rely on browser defaults.",
                 CouncilRole.Critic =>
                     "\n[VISUAL ARTIFACT TASK] The Builder output must be a renderable artifact — not prose text. " +
                     "The pipeline may strip markdown fences before rendering, so accept raw complete HTML/SVG/JS/Python/Markdown source. " +
@@ -9054,7 +9045,7 @@ namespace Malx_AI
             block.AppendLine("Completeness  : Fully functional — no placeholders, no TODO comments");
             block.AppendLine("Constraint    : Do NOT write any text before the opening fence or after the closing fence");
             block.AppendLine($"Viewport      : {runContext.CanvasViewportWidth}px wide × {runContext.CanvasViewportHeight}px tall, user-resizable — use width:100% / box-sizing:border-box; SVG needs viewBox + width='100%'; Canvas sizes from clientWidth");
-            block.AppendLine("Theme         : Host pane is dark #171615 — set explicit body background + text color (dark: bg #171615, text #D1D3DF, accent #B8924A; or light card: bg #ffffff, text #1a1a1a); base font ≥14px 'Segoe UI'");
+            block.AppendLine("Theme         : Host pane is dark #161716 — set explicit body background + text color (dark: bg #161716, text #D1D3DF, accent #6CC24A; or light card: bg #ffffff, text #1a1a1a); base font ≥14px 'Segoe UI'");
             return block.ToString().TrimEnd();
         }
 
@@ -9269,18 +9260,16 @@ namespace Malx_AI
             }
             _activeStageRole = activeRole;
 
-            // Stage progress is surfaced by the header Relay line and the Council Bit; there is
+            // Stage progress is surfaced by the header Relay line and the cat; there is
             // no separate stage-pill row in the composer anymore.
             if (_isSingleModelMode && activeRole == CouncilRole.Builder)
-                PublishCouncilPetStatus("Agent", _canvasArtifact.SupportsPreview ? "Updating Project Canvas." : "Working on the answer.");
+                _pipelineStage = _canvasArtifact.SupportsPreview ? "Updating Project Canvas." : "Working on the answer.";
             else if (activeRole == CouncilRole.Architect)
-                PublishCouncilPetStatus("Architect", "Planning the handoff.");
+                _pipelineStage = "Planning the handoff.";
             else if (activeRole == CouncilRole.Builder)
-                PublishCouncilPetStatus("Builder", _canvasArtifact.SupportsPreview ? "Updating Project Canvas." : "Building the answer.");
+                _pipelineStage = _canvasArtifact.SupportsPreview ? "Updating Project Canvas." : "Building the answer.";
             else if (activeRole == CouncilRole.Critic)
-                PublishCouncilPetStatus("Critic", "Checking the result.");
-            else if (architectDone && builderDone && criticDone)
-                PublishCouncilPetStatus("Council", "Run complete.");
+                _pipelineStage = "Checking the result.";
         }
 
         private static string BuildPipelineStateHeader(string architectSummary, string builderSummary)
@@ -11846,7 +11835,7 @@ namespace Malx_AI
                 return true;
             if (ComputerUseMention.IsInvoked(text))
             {
-                AppendVisibleNotice("Axiom is still working. @ComputerUse can run once it finishes, or after you press Stop.");
+                AppendVisibleNotice("Yardcat is still working. @ComputerUse can run once it finishes, or after you press Stop.");
                 return true;
             }
             if (_replyContextText != null)
@@ -11902,7 +11891,7 @@ namespace Malx_AI
                 // A running agent takes the message at its next step; anything else says plainly
                 // why nothing happened (a "system" line only reaches the notification bell).
                 if (!TryPostMessageToRunningAgent() && !TryQueueCouncilUpdate())
-                    AppendVisibleNotice("Axiom is still working on the last request. Wait for it to finish, or press Stop.");
+                    AppendVisibleNotice("Yardcat is still working on the last request. Wait for it to finish, or press Stop.");
                 return;
             }
 
@@ -11947,6 +11936,7 @@ namespace Malx_AI
                     if (!_openRouterChatService.HasValidCustomEndpoint)
                     {
                         AppendVisibleNotice("Hybrid Local needs a custom endpoint configured in Settings.");
+                        _lastRunFailed = true;
                         _isProcessing = false;
                         ReportAgentActivity(null);
                         SendButton.IsEnabled = true;
@@ -11960,7 +11950,7 @@ namespace Malx_AI
                     LoadManagedEndpointForWorkplace();
                     if (!_openRouterChatService.HasValidCloudCredential)
                     {
-                        AppendVisibleNotice("Workplace cloud mode needs an Axiom subscription or a valid OpenRouter API key in Settings.");
+                        AppendVisibleNotice("Workplace cloud mode needs a Yardcat subscription or a valid OpenRouter API key in Settings.");
                         return;
                     }
 
@@ -12353,7 +12343,7 @@ namespace Malx_AI
                     decomposition,
                     _isWebSearchEnabled,
                     _documents.Count,
-                    ConstraintLedger.BuildBlock(EarlierUserTurns(_chatHistory, userQuery)));
+                    ConstraintLedger.BuildBlock(AgentRunText.EarlierUserTurns(_chatHistory, userQuery)));
                 contextState.TaskContract = BuildCouncilGoalContractBlock(runContext.GoalContract)
                     + BuildCouncilCapabilityCard(_isWebSearchEnabled, runContext.IsCloudExecution, _connectedWorkspace.CodebaseEditAccessEnabled);
                 runContext.Complexity = EstimateTaskComplexity(decomposition.Requirements.Count);
@@ -13639,7 +13629,7 @@ namespace Malx_AI
                     {
                         LogActivity($"Code sandbox triggered for '{detectedLang}'. Executing...");
                         RelayStatusBlock.Text = $"Running {detectedLang} code…";
-                        PublishCouncilPetStatus("Sandbox", $"Validating {detectedLang.ToUpperInvariant()}.");
+                        _pipelineStage = $"Checking the {detectedLang.ToUpperInvariant()} code.";
                         _activePythonSandboxPreamble = detectedLang == "python" ? _builderPythonSandboxPreamble : string.Empty;
                         sandboxResult = await ExecuteCodeSandboxAsync(builderOutput, detectedLang, runContext);
                         if (detectedLang == "python" && !string.IsNullOrWhiteSpace(sandboxResult))
@@ -14007,7 +13997,7 @@ namespace Malx_AI
 
                             UpdateStageIndicator(CouncilRole.Builder, !string.IsNullOrWhiteSpace(runContext.ArchitectOutput), false, true);
                             RelayStatusBlock.Text = "Fixing what the check found…";
-                            PublishCouncilPetStatus("Builder", "Applying a small repair.");
+                            _pipelineStage = "Applying a small repair.";
 
                             string patchSystem = GetEmbeddedSystemPrompt(CouncilRole.Builder)
                                 + objectiveClause
@@ -14206,7 +14196,7 @@ namespace Malx_AI
                             // --- Revision Builder: full rewrite with Critic findings as structured checklist ---
                             UpdateStageIndicator(CouncilRole.Builder, !string.IsNullOrWhiteSpace(runContext.ArchitectOutput), false, true);
                             RelayStatusBlock.Text = "Fixing what the check found…";
-                            PublishCouncilPetStatus("Builder", "Revising the artifact.");
+                            _pipelineStage = "Revising the artifact.";
 
                             string revisionBuilderSystem = GetEmbeddedSystemPrompt(CouncilRole.Builder)
                                 + objectiveClause
@@ -14482,9 +14472,6 @@ namespace Malx_AI
                 RelayStatusBlock.Text = runContext.FinalVerificationFailed
                     ? "Done, with open requirements"
                     : "Done";
-                PublishCouncilPetStatus(
-                    runContext.FinalVerificationFailed ? "Review" : "Council",
-                    runContext.FinalVerificationFailed ? "Done, but needs review." : "Done. Looks good.");
                 _submittedRunPrompt = string.Empty;
                 _lastCancelledRunPrompt = string.Empty;
                 LogActivity(runContext.FinalVerificationFailed
@@ -14498,7 +14485,7 @@ namespace Malx_AI
             catch (OperationCanceledException)
             {
                 RelayStatusBlock.Text = "Stopped";
-                PublishCouncilPetStatus(_isSingleModelMode ? "Agent" : "Council", "Run stopped.");
+                _lastRunStopped = true;
                 UpdateStageIndicator(null, false, false, false);
                 PipelineProgressBlock.Text = string.Empty;
                 _lastCancelledRunPrompt = string.IsNullOrWhiteSpace(_submittedRunPrompt)
@@ -14519,10 +14506,9 @@ namespace Malx_AI
             catch (OpenRouterKeyExhaustedException keyExhausted)
             {
                 RelayStatusBlock.Text = keyExhausted.IsCustomEndpoint
-                    ? "Axiom Cloud allowance used up"
+                    ? "Yardcat Cloud allowance used up"
                     : "API key out of usage";
-                PublishCouncilPetStatus(_isSingleModelMode ? "Agent" : "Council",
-                    keyExhausted.IsCustomEndpoint ? "Usage allowance exhausted." : "API key out of usage.");
+                _lastRunFailed = true;
                 UpdateStageIndicator(null, false, false, false);
                 LogActivity($"Relay stopped: {keyExhausted.Message}");
                 await BackendLogService.LogErrorAsync("Workplace.Relay.KeyExhausted", keyExhausted);
@@ -14539,7 +14525,7 @@ namespace Malx_AI
             catch (Exception ex)
             {
                 RelayStatusBlock.Text = "Something went wrong";
-                PublishCouncilPetStatus(_isSingleModelMode ? "Agent" : "Council", "Something needs attention.");
+                _lastRunFailed = true;
                 UpdateStageIndicator(null, false, false, false);
                 LogActivity($"Relay error: {ex.Message}");
                 await BackendLogService.LogErrorAsync("Workplace.Relay", ex);
@@ -16497,7 +16483,7 @@ namespace Malx_AI
             // package installs, external CDNs in the canvas).
             const string environmentBriefing =
                 "\n\nYOUR ENVIRONMENT:\n" +
-                "You operate inside Axiom Workplace, an offline desktop application. Three AI roles collaborate in a fixed relay: " +
+                "You operate inside Yardcat Workplace, an offline desktop application. Three AI roles collaborate in a fixed relay: " +
                 "Architect (writes the plan) then Builder (produces the implementation) then Critic (reviews it). You are exactly ONE of these roles.\n" +
                 "WHERE OUTPUT GOES: The Architect's plan and the Critic's review appear in the chat panel. The Builder's main " +
                 "deliverable is rendered in the Project Canvas, a side panel that can display HTML pages, SVG graphics, charts, " +
@@ -16789,7 +16775,7 @@ namespace Malx_AI
 
                         await InferenceBackendService.RunExclusiveAsync(async () =>
                         {
-                            model = await Task.Run(() => LLamaWeights.LoadFromFile(plan.Parameters), token);
+                            model = await Task.Run(() => ModelFile.Load(plan.Parameters), token);
                         });
 
                         _modelCache[config.ModelPath!] = new CachedModelEntry
@@ -16937,63 +16923,6 @@ namespace Malx_AI
                     contextSizeOverride,
                     localCapability,
                     useNativeGrammar: !isGemma4);
-            }
-
-            if (isGemma4)
-            {
-                string gemmaRoleName = GetExecutionRoleDisplayName(role);
-                LogActivity($"{gemmaRoleName}: Gemma 4 local CLI mode.");
-
-                if (role == CouncilRole.Builder && !internalInferenceStep)
-                {
-                    int imageCount = _documents.Count(document => document.IsImage && !string.IsNullOrWhiteSpace(document.Base64Data));
-                    if (imageCount > 0)
-                        userPayload += "\n\n" + LocalVisionSupport.BuildUnavailableNote(Math.Min(imageCount, MaxCouncilVisionImagesPerTurn));
-                }
-
-                string prompt = BuildPrompt(PromptFormat.Gemma4, systemPrompt, userPayload);
-
-                var (gemmaRoleTemp, _) = GetRoleSamplingConfig(role);
-                if (temperatureOverride.HasValue)
-                {
-                    gemmaRoleTemp = temperatureOverride.Value;
-                }
-                if (samplingOverride != null)
-                    gemmaRoleTemp = (float)samplingOverride.Temperature;
-                string raw = await LocalGemmaCliRunner.InferAsync(
-                    config.ModelPath!,
-                    prompt,
-                    2048,
-                    gemmaRoleTemp,
-                    0.05f,
-                    new[] { "<end_of_turn>" },
-                    token);
-
-                string roleMarker = GetRoleCompletionMarker(role);
-                bool hasHandoffToken = raw.Contains(HandoffEndToken, StringComparison.Ordinal);
-                bool hasRoleMarker = !string.IsNullOrWhiteSpace(roleMarker) && raw.Contains(roleMarker, StringComparison.Ordinal);
-
-                if (!hasHandoffToken && hasRoleMarker)
-                {
-                    LogActivity($"{gemmaRoleName}: handoff token missing, accepted via completion marker '{roleMarker}'.");
-                    if (!internalInferenceStep && (role == CouncilRole.Architect || role == CouncilRole.Critic))
-                        AppendChat("warning", $"{gemmaRoleName}: handoff marker was missing; accepted via completion marker normalization.");
-                }
-                else if (!hasHandoffToken && !hasRoleMarker)
-                {
-                    if (raw.Length < 64)
-                    {
-                        LogActivity($"{gemmaRoleName}: completion markers missing on short output; downstream normalization may retry.");
-                    }
-                    else if (!internalInferenceStep && (role == CouncilRole.Architect || role == CouncilRole.Critic))
-                    {
-                        AppendChat("warning", $"{gemmaRoleName}: required termination marker was missing; accepted through normalization.");
-                    }
-                }
-
-                raw = raw.Replace(HandoffEndToken, "", StringComparison.Ordinal);
-                string cleanedGemma = CleanModelOutput(raw);
-                return ReasoningParser.Parse(cleanedGemma, true);
             }
 
             bool isQwen3 = IsQwen3Model(config.ModelPath ?? string.Empty) || IsQwen3Model(config.DisplayName);
@@ -17144,7 +17073,7 @@ namespace Malx_AI
 
                     await InferenceBackendService.RunExclusiveAsync(async () =>
                     {
-                        model = await Task.Run(() => LLamaWeights.LoadFromFile(plan.Parameters), token);
+                        model = await Task.Run(() => ModelFile.Load(plan.Parameters), token);
                     });
 
                     _modelCache[cacheKey] = new CachedModelEntry
@@ -17194,7 +17123,7 @@ namespace Malx_AI
 
                 await InferenceBackendService.RunExclusiveAsync(async () =>
                 {
-                    model = await Task.Run(() => LLamaWeights.LoadFromFile(cpuPlan.Parameters), token);
+                    model = await Task.Run(() => ModelFile.Load(cpuPlan.Parameters), token);
                 });
 
                 _modelCache[cacheKey] = new CachedModelEntry
@@ -17258,7 +17187,7 @@ namespace Malx_AI
                     token);
             }
             executor = visionProjector != null
-                ? new InteractiveExecutor(context, visionProjector)
+                ? new PictureExecutor(context, visionProjector)
                 : new InteractiveExecutor(context);
             if (visionProjector != null)
             {
@@ -17425,6 +17354,7 @@ namespace Malx_AI
             {
                 "<|im_end|>", "<|endoftext|>", "<|im_start|>", "<|eot_id|>", "<|start_header_id|>",
                 "<end_of_turn>",          // Gemma 1/2/3
+                "<turn|>",                // Gemma 4
                 "<|end_of_text|>",        // Llama 3 / Granite
                 "<|end_of_role|>",        // Granite role turns
                 "<|endofturn|>",          // misc ChatML variants
@@ -17440,7 +17370,11 @@ namespace Malx_AI
 
             var inferenceParams = CreateRoleInferenceParams(config.ModelPath ?? string.Empty, maxGenTokens, antiPrompts, roleTemp, roleMinP, outputGrammar, useSubOneBMode, samplingOverride);
 
-            bool strictChatMl = IsStrictChatMlModel(config.DisplayName);
+            // Gemma 4 has turns of its own, which llama.cpp's template list does not know either.
+            bool strictChatMl = isGemma4 || IsStrictChatMlModel(config.DisplayName);
+            string HandWrittenPrompt(string payload) => isGemma4
+                ? LocalChatPrompting.Gemma4Formatter.BuildPrompt(systemPrompt, Array.Empty<(string Role, string Content)>(), payload, enableThinking: false)
+                : LocalChatPrompting.OpenAssistantTurn(BuildPrompt(activeFormat, systemPrompt, payload), config.ModelPath ?? string.Empty, thinking: false);
             int tokenCount = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
@@ -17492,7 +17426,7 @@ namespace Malx_AI
 
                 if (strictChatMl)
                 {
-                    string strictPrompt = ApplyPreInferenceContextReduction(BuildPrompt(activeFormat, systemPrompt, userPayload), priorInjectionInfos, _lastRunContext?.UserPrompt ?? userPayload);
+                    string strictPrompt = ApplyPreInferenceContextReduction(HandWrittenPrompt(userPayload), priorInjectionInfos, _lastRunContext?.UserPrompt ?? userPayload);
 
                     // Stream factory for strict ChatML: re-invokes InferAsync with the latest payload.
                     // On re-invocation after a pause, the payload contains the [RESULT:] injection.
@@ -17502,7 +17436,7 @@ namespace Malx_AI
                     {
                         string prompt = payload == userPayload
                             ? strictPrompt
-                            : ApplyPreInferenceContextReduction(BuildPrompt(activeFormat, systemPrompt, payload), priorInjectionInfos, _lastRunContext?.UserPrompt ?? payload);
+                            : ApplyPreInferenceContextReduction(HandWrittenPrompt(payload), priorInjectionInfos, _lastRunContext?.UserPrompt ?? payload);
                         return InferenceBackendService.RunScopedExclusiveStream(
                             InferenceBackendService.WorkplaceCouncilScope,
                             () => executor.InferAsync(prompt, inferenceParams, token),
@@ -18033,7 +17967,7 @@ namespace Malx_AI
                     CoreWebView2HostResourceAccessKind.Allow);
                 await WebView2OfflinePolicy.ConfigureAsync(webView.CoreWebView2, CanvasArtifactVirtualHostName, CanvasProjectVirtualHostName);
 
-                // Solid backdrop matching the canvas pane (NotebookBackgroundBrush #171615).
+                // Solid backdrop matching the canvas pane (NotebookBackgroundBrush #161716).
                 // A fully transparent default background renders as a black void on some GPU
                 // configurations — the "black screen" artifact — so we paint a real color instead.
                 webView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0xFF, 0x17, 0x16, 0x15);
@@ -19263,6 +19197,7 @@ namespace Malx_AI
                     Timestamp = c.Timestamp,
                     AttachedImagePaths = c.AttachedImagePaths?.ToList() ?? new List<string>(),
                     FileChanges = c.FileChanges.ToList(),
+                    UndoNote = c.HasUndoNote ? c.UndoNote : null,
                     ModelLabel = c.ModelLabel,
                     CheckpointRoot = c.CheckpointRoot,
                     Thinking = c.ThinkingContent.Length > 0 ? c.ThinkingContent : null
@@ -19657,8 +19592,8 @@ namespace Malx_AI
             var additionBrush = new SolidColorBrush(Color.FromArgb(40, 34, 197, 94));
             var deletionFg = new SolidColorBrush(Color.FromRgb(255, 120, 120));
             var additionFg = new SolidColorBrush(Color.FromRgb(120, 220, 140));
-            var normalFg = new SolidColorBrush(Color.FromRgb(237, 232, 227));
-            var lineNumFg = new SolidColorBrush(Color.FromRgb(138, 130, 121));
+            var normalFg = new SolidColorBrush(Color.FromRgb(237, 240, 230));
+            var lineNumFg = new SolidColorBrush(Color.FromRgb(133, 142, 121));
             var font = new FontFamily("Consolas");
 
             var panel = new DockPanel
@@ -19710,7 +19645,7 @@ namespace Malx_AI
                 Text = "      ··· unchanged lines ···",
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(138, 130, 121)),
+                Foreground = new SolidColorBrush(Color.FromRgb(133, 142, 121)),
                 Margin = new Thickness(0, 3, 0, 3)
             });
         }
@@ -20341,6 +20276,7 @@ namespace Malx_AI
             }
             catch (Exception ex)
             {
+                _lastRunFailed = true;
                 AppendChat("error", $"Builder re-run failed: {ex.Message}");
             }
             finally
@@ -20353,7 +20289,7 @@ namespace Malx_AI
                 _latestCouncilReactiveWebContext = previousReactiveWebContext;
                 _activeCouncilRunContext = previousActiveRunContext;
                 if (_cancellationTokenSource?.IsCancellationRequested == false)
-                    CouncilRunFinished?.Invoke("Builder re-run ended. Open Axiom to review the result.");
+                    CouncilRunFinished?.Invoke("Builder re-run ended. Open Yardcat to review the result.");
                 _cancellationTokenSource?.Dispose();
                 _cancellationTokenSource = null;
                 RelayStatusBlock.Text = "Ready";
@@ -20422,6 +20358,7 @@ namespace Malx_AI
             }
             catch (Exception ex)
             {
+                _lastRunFailed = true;
                 AppendChat("error", $"Critic re-run failed: {ex.Message}");
             }
             finally
@@ -20431,7 +20368,7 @@ namespace Malx_AI
                 SendButton.IsEnabled = true;
                 StopButton.IsEnabled = false;
                 if (_cancellationTokenSource?.IsCancellationRequested == false)
-                    CouncilRunFinished?.Invoke("Critic re-run ended. Open Axiom to review the result.");
+                    CouncilRunFinished?.Invoke("Critic re-run ended. Open Yardcat to review the result.");
                 _cancellationTokenSource?.Dispose();
                 _cancellationTokenSource = null;
                 RelayStatusBlock.Text = "Ready";

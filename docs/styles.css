@@ -1,79 +1,47 @@
+@font-face {
+  font-family: Rubik;
+  font-weight: 800;
+  font-display: swap;
+  src: url("fonts/Rubik-ExtraBold.ttf") format("truetype");
+}
+
 @layer reset, base, theme, components, utilities;
 
 @layer theme {
+  /* The greys and the green of the app's default theme. */
   :root {
     color-scheme: dark light;
 
-    --obsidian-bg: #171615;
-    --obsidian-surface: #211f1d;
-    --obsidian-raised: #282522;
-    --obsidian-border: #36322e;
-    --obsidian-text: #ede8e3;
-    --obsidian-muted: #b8b0a6;
-    --gold-dark: #d8b56b;
-    --gold-dark-bright: #f5d591;
-    --gold-dark-ink: #171615;
-    --gold-dark-soft: #3a3226;
-
-    --parchment-bg: #f8f6f2;
-    --parchment-surface: #ffffff;
-    --parchment-raised: #f1ede6;
-    --parchment-border: #d9d1c7;
-    --parchment-text: #1c1917;
-    --parchment-muted: #575049;
-    --gold-light: #8c6520;
-    --gold-light-bright: #6f4e14;
-    --gold-light-ink: #ffffff;
-    --gold-light-soft: #f5ebd8;
-
-    --bg: var(--obsidian-bg);
-    --surface: var(--obsidian-surface);
-    --surface-raised: var(--obsidian-raised);
-    --border: var(--obsidian-border);
-    --text: var(--obsidian-text);
-    --muted: var(--obsidian-muted);
-    --accent: var(--gold-dark);
-    --accent-bright: var(--gold-dark-bright);
-    --on-accent: var(--gold-dark-ink);
-    --accent-soft: var(--gold-dark-soft);
-    --focus-ring: #f5d591;
-    --scrollbar-track: #1c1a18;
-    --scrollbar-thumb: #6f675f;
+    --bg: #161716;
+    --surface: #1C1D1C;
+    --surface-raised: #242524;
+    --border: #323432;
+    --border-strong: #4B4E4B;
+    --text: #ECEDEA;
+    --muted: #A3A6A0;
+    --accent: #6CC24A;
+    --on-accent: #14170F;
+    --accent-soft: #283026;
+    --focus-ring: #ECEDEA;
+    --scrollbar-track: #191A19;
+    --scrollbar-thumb: #6B6E68;
   }
 
   @media (prefers-color-scheme: light) {
     :root {
-      --bg: var(--parchment-bg);
-      --surface: var(--parchment-surface);
-      --surface-raised: var(--parchment-raised);
-      --border: var(--parchment-border);
-      --text: var(--parchment-text);
-      --muted: var(--parchment-muted);
-      --accent: var(--gold-light);
-      --accent-bright: var(--gold-light-bright);
-      --on-accent: var(--gold-light-ink);
-      --accent-soft: var(--gold-light-soft);
-      --focus-ring: #8c6520;
-      --scrollbar-track: #ece6dc;
-      --scrollbar-thumb: #7b7269;
-    }
-  }
-
-  @supports (color: light-dark(white, black)) {
-    :root {
-      --bg: light-dark(var(--parchment-bg), var(--obsidian-bg));
-      --surface: light-dark(var(--parchment-surface), var(--obsidian-surface));
-      --surface-raised: light-dark(var(--parchment-raised), var(--obsidian-raised));
-      --border: light-dark(var(--parchment-border), var(--obsidian-border));
-      --text: light-dark(var(--parchment-text), var(--obsidian-text));
-      --muted: light-dark(var(--parchment-muted), var(--obsidian-muted));
-      --accent: light-dark(var(--gold-light), var(--gold-dark));
-      --accent-bright: light-dark(var(--gold-light-bright), var(--gold-dark-bright));
-      --on-accent: light-dark(var(--gold-light-ink), var(--gold-dark-ink));
-      --accent-soft: light-dark(var(--gold-light-soft), var(--gold-dark-soft));
-      --focus-ring: light-dark(#8c6520, #f5d591);
-      --scrollbar-track: light-dark(#ece6dc, #1c1a18);
-      --scrollbar-thumb: light-dark(#7b7269, #6f675f);
+      --bg: #F6F6F5;
+      --surface: #FFFFFF;
+      --surface-raised: #ECEDEB;
+      --border: #D4D6D2;
+      --border-strong: #B4B7B1;
+      --text: #1C1D1C;
+      --muted: #50534E;
+      --accent: #2C6B12;
+      --on-accent: #FFFFFF;
+      --accent-soft: #E6F0E1;
+      --focus-ring: #1C1D1C;
+      --scrollbar-track: #E8E9E7;
+      --scrollbar-thumb: #84877F;
     }
   }
 
@@ -131,9 +99,9 @@
   }
 
   h1 {
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: Rubik, system-ui, sans-serif;
+    font-weight: 800;
     font-size: clamp(2.1rem, 4.5vw, 3.35rem);
-    font-weight: 400;
   }
 
   h2 {
@@ -145,7 +113,7 @@
   }
 
   a:any-link {
-    color: var(--accent-bright);
+    color: var(--accent);
     text-underline-offset: 0.2em;
   }
 
@@ -181,7 +149,8 @@
   }
 
   .brand {
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: Rubik, system-ui, sans-serif;
+    font-weight: 800;
     font-size: 1.35rem;
     text-decoration: none;
     color: var(--text);
@@ -230,7 +199,7 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: var(--muted);
   }
 
   .lead {
@@ -282,12 +251,12 @@
 
   .btn-secondary:hover:not(:disabled) {
     background-color: var(--surface-raised);
-    border-color: var(--accent);
+    border-color: var(--border-strong);
   }
 
   .copy-status {
     font-size: 0.9rem;
-    color: var(--accent-bright);
+    color: var(--muted);
     min-inline-size: 7ch;
   }
 
@@ -342,7 +311,7 @@
   }
 
   .card-highlight {
-    border-color: var(--accent);
+    border-color: var(--border-strong);
   }
 
   .card p {
@@ -360,7 +329,7 @@
     font-weight: 600;
     background-color: var(--accent-soft);
     border: 1px solid var(--accent);
-    color: var(--accent-bright);
+    color: var(--accent);
   }
 
   .split {
@@ -397,9 +366,8 @@
     text-align: start;
     font-size: 0.94rem;
     --label-2: "Price";
-    --label-3: "Offline GGUF & BYOK";
-    --label-4: "Windows Folder Agent & Canvas";
-    --label-5: "Included Cloud Engine";
+    --label-3: "Runs on";
+    --label-4: "You need";
   }
 
   .compare-table caption {
@@ -433,16 +401,17 @@
 
   .row-axiom th,
   .row-axiom td {
-    background-color: var(--accent-soft);
+    background-color: var(--surface-raised);
   }
 
   .row-axiom th {
-    background-color: var(--accent-soft);
-    color: var(--accent-bright);
+    background-color: var(--surface-raised);
+    color: var(--accent);
   }
 
   @container (width < 600px) {
     .compare-table,
+    .compare-table caption,
     .compare-table thead,
     .compare-table tbody,
     .compare-table tr,
@@ -481,12 +450,6 @@
 
     .compare-table td:nth-child(4)::before {
       content: var(--label-4) ": ";
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .compare-table td:nth-child(5)::before {
-      content: var(--label-5) ": ";
       font-weight: 600;
       color: var(--text);
     }

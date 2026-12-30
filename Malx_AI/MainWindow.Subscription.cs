@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using static Malx_AI.ChatToolSet;
+using static Malx_AI.PythonSandboxCode;
 
 namespace Malx_AI
 {
@@ -95,12 +97,12 @@ namespace Malx_AI
             AxiomAccountActiveActions.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
             AxiomAccountMessage.Text = _axiomAccountSession is { } session
                 ? $"Signed in as {session.Email}"
-                : "Sign in with your email to subscribe or restore an existing Axiom Cloud plan.";
+                : "Sign in with your email to subscribe or restore an existing Yardcat Cloud plan.";
             AxiomAccountEndpointToggle.Visibility = (signedIn && (paid || _useAxiomAccountEndpoint))
                 ? Visibility.Visible : Visibility.Collapsed;
             AxiomAccountEndpointToggle.Content = _useAxiomAccountEndpoint
-                ? "Using Axiom Cloud (click to switch off)"
-                : "Use Axiom Cloud";
+                ? "Using Yardcat Cloud (click to switch off)"
+                : "Use Yardcat Cloud";
             AxiomRecoveryKeyEntry.Visibility = _recoveringAxiomAccount ? Visibility.Visible : Visibility.Collapsed;
             AxiomConfirmAccountButton.Content = _recoveringAxiomAccount ? "Recover account" : "Create account or sign in";
             AxiomRecoveryToggle.Content = _recoveringAxiomAccount ? "Back to sign-in" : "Recover with key";
@@ -206,7 +208,7 @@ namespace Malx_AI
                 if (session is null)
                 {
                     AxiomAccountMessage.Text = recovery
-                        ? "Recovery failed. Use your saved key and verify a new email that isn’t in use by another Axiom account."
+                        ? "Recovery failed. Use your saved key and verify a new email that isn’t in use by another Yardcat account."
                         : "That code is invalid or expired. Request a new code.";
                     return;
                 }
@@ -243,7 +245,7 @@ namespace Malx_AI
                 return;
             if (_pendingAxiomRecoveryKey is null
                 && AxiomDialog.Show(this, "A new recovery key replaces any previous one. Save it privately in a password manager.",
-                    "New Axiom recovery key", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
+                    "New Yardcat recovery key", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
                 return;
 
             await RunAxiomAccountActionAsync(async client =>
@@ -306,7 +308,7 @@ namespace Malx_AI
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
             {
-                AxiomAccountMessage.Text = "Axiom couldn’t complete the account request. Try again shortly.";
+                AxiomAccountMessage.Text = "Yardcat couldn’t complete the account request. Try again shortly.";
             }
             finally
             {
@@ -326,7 +328,7 @@ namespace Malx_AI
                 if (_axiomAccountSession is not null || _useAxiomAccountEndpoint)
                 {
                     ClearLocalAxiomSession();
-                    AxiomAccountMessage.Text = "Your Axiom session expired or was signed out elsewhere. Sign in again.";
+                    AxiomAccountMessage.Text = "Your Yardcat session expired or was signed out elsewhere. Sign in again.";
                 }
                 AxiomSubscriptionPanel.Visibility = Visibility.Collapsed;
                 RenderAxiomUsageUi(null);
@@ -422,12 +424,12 @@ namespace Malx_AI
 
             string trialText = onTrial
                 ? (subscription.Balance.AvailableMicros <= 0
-                    ? "Your free trial credit is used up. Subscribe to keep using Axiom Cloud."
+                    ? "Your free trial credit is used up. Subscribe to keep using Yardcat Cloud."
                     : FormattableString.Invariant(
                         $"Free trial · ${subscription.Balance.AvailableMicros / 1_000_000m:0.00} of ${subscription.Balance.AllowanceMicros / 1_000_000m:0.00} left")
                       + (subscription.Trial?.EndsAt is DateTimeOffset trialEnd ? $" · Ends {trialEnd.ToLocalTime():MMM d, yyyy}" : string.Empty))
                 : FormattableString.Invariant(
-                    $"Try Axiom Cloud free: ${(subscription.Trial?.AllowanceMicros ?? 0) / 1_000_000m:0.00} of DeepSeek 4.1F-1017, no card needed. Or subscribe for $9/month.");
+                    $"Try Yardcat Cloud free: ${(subscription.Trial?.AllowanceMicros ?? 0) / 1_000_000m:0.00} of DeepSeek 4.1F-1017, no card needed. Or subscribe for $9/month.");
 
             AxiomSubscriptionStatusText.Text = isRevoked
                 ? "Subscription access revoked due to refund or dispute."
@@ -455,7 +457,7 @@ namespace Malx_AI
                 ?? AxiomTrialDevice.ComputeKey(_database?.GetSetting("diagnostics_install_id"));
             if (deviceKey is null)
             {
-                AxiomSubscriptionStatusText.Text = "Axiom couldn’t identify this computer for the free trial.";
+                AxiomSubscriptionStatusText.Text = "Yardcat couldn’t identify this computer for the free trial.";
                 return;
             }
 
@@ -469,14 +471,14 @@ namespace Malx_AI
                 {
                     AxiomSubscriptionStatusText.Text = result.ErrorCode switch
                     {
-                        "trial_already_used" => "This account already used its free trial. Subscribe to keep using Axiom Cloud.",
+                        "trial_already_used" => "This account already used its free trial. Subscribe to keep using Yardcat Cloud.",
                         "trial_email_used" => "A free trial was already used with this email address.",
                         "trial_device_used" => "A free trial was already used on this computer.",
                         "trial_not_needed" => "This account already has a plan. Click Refresh billing.",
                         "trial_daily_limit" => "Today’s free trials are all taken. Try again tomorrow.",
                         "trial_budget_exhausted" or "trial_unavailable" => "Free trials are paused right now. You can still subscribe.",
-                        _ when result.StatusCode is null => "Timed out contacting Axiom Cloud. Check your connection and try again.",
-                        _ => "Axiom couldn’t start the free trial. Try again shortly."
+                        _ when result.StatusCode is null => "Timed out contacting Yardcat Cloud. Check your connection and try again.",
+                        _ => "Yardcat couldn’t start the free trial. Try again shortly."
                     };
                     return;
                 }
@@ -522,7 +524,7 @@ namespace Malx_AI
             {
                 if (AxiomUsageNoticeBorder != null && AxiomUsageNoticeText != null)
                 {
-                    AxiomUsageNoticeText.Text = "Sign in to your Axiom account in Settings → Cloud AI to view DeepSeek 4.1F-1017 usage.";
+                    AxiomUsageNoticeText.Text = "Sign in to your Yardcat account in Settings → Cloud AI to view DeepSeek 4.1F-1017 usage.";
                     AxiomUsageNoticeBorder.Visibility = Visibility.Visible;
                 }
                 AxiomSessionUsageResetText.Text = "Starts with your first message";
@@ -800,9 +802,9 @@ namespace Malx_AI
 
                     AxiomSubscriptionStatusText.Text = result.ErrorCode switch
                     {
-                        "founding_seats_full" => "Axiom Cloud's current Founding batch is temporarily full. Check back shortly.",
+                        "founding_seats_full" => "Yardcat Cloud's current Founding batch is temporarily full. Check back shortly.",
                         _ when result.StatusCode == HttpStatusCode.Conflict => "This account already has an active subscription. Click Refresh billing.",
-                        _ when result.StatusCode is null => "Timed out contacting Axiom Cloud. Check your connection and try again.",
+                        _ when result.StatusCode is null => "Timed out contacting Yardcat Cloud. Check your connection and try again.",
                         _ => sandbox
                             ? "Stripe couldn’t open this sandbox session."
                             : "Stripe couldn’t open Checkout right now. Try again shortly."
@@ -819,13 +821,13 @@ namespace Malx_AI
                     if (AxiomRefreshSubscriptionButton != null)
                         AxiomRefreshSubscriptionButton.Visibility = Visibility.Visible;
                     AxiomSubscriptionStatusText.Text = sandbox
-                        ? "Complete test checkout in your browser — Axiom will activate automatically when you return."
-                        : "Complete Checkout in your browser — Axiom will activate your plan automatically when you return.";
+                        ? "Complete test checkout in your browser — Yardcat will activate automatically when you return."
+                        : "Complete Checkout in your browser — Yardcat will activate your plan automatically when you return.";
                 }
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                AxiomSubscriptionStatusText.Text = "Axiom couldn’t open the browser.";
+                AxiomSubscriptionStatusText.Text = "Yardcat couldn’t open the browser.";
             }
             finally
             {

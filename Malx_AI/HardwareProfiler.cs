@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Reflection;
+using LLama.Abstractions;
 using LLama.Common;
 
 namespace Malx_AI
@@ -11,9 +13,18 @@ namespace Malx_AI
     public sealed class HardwareProfile
     {
         public long AvailableRamBytes { get; set; }
+        /// <summary>Normal memory no program is using, or 0 when unknown. <see cref="AvailableRamBytes"/> is all of it.</summary>
+        public long FreeRamBytes { get; set; }
         public long AvailableVramBytes { get; set; }
         public bool HasNvidiaGpu { get; set; }
         public bool HasAmdGpu { get; set; }
+        private bool? _hasUsableGpu;
+        /// <summary>A card the loaded backend can put layers on.</summary>
+        public bool HasUsableGpu { get => _hasUsableGpu ?? HasNvidiaGpu; set => _hasUsableGpu = value; }
+        /// <summary>Graphics memory is part of the RAM (Apple silicon, integrated graphics), so the two are not added up.</summary>
+        public bool UnifiedMemory { get; set; }
+        /// <summary>Graphics inside an Intel or AMD processor: helps, but is no match for a card, so models are not picked by its memory.</summary>
+        public bool IntegratedGpu { get; set; }
         public string PrimaryGpuName { get; set; } = "Unknown";
         public int LogicalProcessorCount { get; set; }
         /// <summary>
@@ -39,21 +50,17 @@ namespace Malx_AI
             @"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe"
         };
 
+        // The Linux and macOS app sets these; without them the Windows probes below run.
+        internal static Func<HardwareProfile>? GraphicsProbe;
+        internal static Func<long>? FreeGpuMemoryProbe;
+        internal static Func<int>? PhysicalCoreProbe;
+        internal static Func<long>? FreeRamProbe;
+
+        /// <summary>The longest context planned from total memory. Anything longer needs memory that is free now.</summary>
+        private const uint StandardContextLimit = 32768;
+
         private static readonly object _probeLock = new();
         private static HardwareProfile? _cachedGpuIdentity;
-
-        public static bool IsNvidiaRuntimeAvailable()
-        {
-            foreach (var candidate in NvidiaSmiCandidates)
-            {
-                if (TryRunNvidiaSmi(candidate, "-L", out var output))
-                {
-                    return !string.IsNullOrWhiteSpace(output);
-                }
-            }
-
-            return false;
-        }
 
         public static HardwareProfile Capture()
         {
@@ -68,12 +75,16 @@ namespace Malx_AI
             {
                 HasNvidiaGpu = gpuIdentity.HasNvidiaGpu,
                 HasAmdGpu = gpuIdentity.HasAmdGpu,
+                HasUsableGpu = gpuIdentity.HasUsableGpu,
+                UnifiedMemory = gpuIdentity.UnifiedMemory,
+                IntegratedGpu = gpuIdentity.IntegratedGpu,
                 PrimaryGpuName = gpuIdentity.PrimaryGpuName,
                 GpuComputeCapability = gpuIdentity.GpuComputeCapability,
                 TotalVramBytes = gpuIdentity.TotalVramBytes,
                 LogicalProcessorCount = Math.Max(1, Environment.ProcessorCount),
                 AvailableRamBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
-                AvailableVramBytes = GetFreeGpuMemoryBytes()
+                AvailableVramBytes = GetFreeGpuMemoryBytes(),
+                FreeRamBytes = FreeRamBytes()
             };
 
             if (profile.AvailableRamBytes <= 0)
@@ -84,13 +95,16 @@ namespace Malx_AI
             return profile;
         }
 
-        public static ModelParams BuildSafeModelParams(string modelPath, uint requestedContext, HardwareProfile profile, bool allowGpu)
-        {
-            long fileBytes = new FileInfo(modelPath).Length;
-            GgufModelMetadata? meta = GgufMetadataReader.TryRead(modelPath);
+        public static ModelParams BuildSafeModelParams(string modelPath, uint requestedContext, HardwareProfile profile, bool allowGpu) =>
+            BuildSafeModelParams(modelPath, new FileInfo(modelPath).Length, GgufMetadataReader.TryRead(modelPath),
+                requestedContext, profile, allowGpu, LocalModelMemory.Memory);
 
+        /// <summary>The plan from what is already known about the file, so that it can be tried for any computer.</summary>
+        internal static ModelParams BuildSafeModelParams(string modelPath, long fileBytes, GgufModelMetadata? meta,
+            uint requestedContext, HardwareProfile profile, bool allowGpu, LocalMemoryChoice memory)
+        {
             bool largeModel = fileBytes > 8L * 1024 * 1024 * 1024;
-            bool gpuCandidate = allowGpu && profile.HasNvidiaGpu;
+            bool gpuCandidate = allowGpu && profile.HasUsableGpu;
 
             // Flash Attention is only enabled on GPUs/models where it is numerically safe;
             // an oversold FA path produces gibberish and crashes (see ShouldEnableFlashAttention).
@@ -118,7 +132,7 @@ namespace Malx_AI
                 ? GpuComputeBufferReserveBytes(gpuMicroBatch)
                 : 640L * 1024 * 1024;
 
-            uint safeContext = ResolveSafeContext(requestedContext, fileBytes, meta, profile, gpuCandidate, effectiveKvPerToken, computeReserve);
+            uint safeContext = ResolveSafeContext(requestedContext, fileBytes, fileBytes, meta, profile, gpuCandidate, effectiveKvPerToken, computeReserve);
 
             int gpuLayers = 0;
             if (gpuCandidate)
@@ -162,6 +176,37 @@ namespace Malx_AI
                 }
             }
 
+            // A mixture of experts keeps every layer on the card and only its expert weights in normal memory, when that
+            // is what it takes. Only where the card's free memory is known and normal memory can hold the experts.
+            bool expertsInMemory = false;
+            if (gpuCandidate && memory != LocalMemoryChoice.NoSplit && !profile.UnifiedMemory && profile.AvailableVramBytes > 0
+                && meta is { ExpertCount: > 0, ExpertTensorBytes: > 0 }
+                && meta.ExpertTensorBytes < fileBytes
+                && meta.ExpertTensorBytes <= (long)(profile.AvailableRamBytes * 0.70)
+                && (memory == LocalMemoryChoice.KeepPart || !IsFullGpuOffload(gpuLayers, totalLayers)))
+            {
+                long cardBytes = fileBytes - meta.ExpertTensorBytes;
+                uint context = ResolveSafeContext(requestedContext, fileBytes, cardBytes, meta, profile, true, effectiveKvPerToken, computeReserve);
+                int layers = CalculateGpuLayerCount(cardBytes, profile.AvailableVramBytes, context, effectiveKvPerToken, meta.BlockCount, IsPartialGpuSplitUnsafe(meta), computeReserve);
+                if (IsFullGpuOffload(layers, totalLayers))
+                    (expertsInMemory, safeContext, gpuLayers) = (true, context, layers);
+            }
+
+            if (gpuCandidate && !expertsInMemory && gpuLayers > 0)
+            {
+                if (memory == LocalMemoryChoice.KeepPart)
+                {
+                    int half = Math.Min(gpuLayers, totalLayers) / 2;
+                    gpuLayers = IsPartialGpuSplitUnsafe(meta) || half < 4 ? 0 : half;
+                }
+                else if (memory == LocalMemoryChoice.NoSplit && !IsFullGpuOffload(gpuLayers, totalLayers))
+                    gpuLayers = 0;
+
+                // All on the processor after all: the context has to fit there, not in both memories.
+                if (gpuLayers == 0)
+                    return BuildSafeModelParams(modelPath, fileBytes, meta, requestedContext, profile, false, memory);
+            }
+
             bool fullOffload = IsFullGpuOffload(gpuLayers, totalLayers);
             if (meta == null && !fullOffload)
             {
@@ -178,6 +223,8 @@ namespace Malx_AI
                 GpuLayerCount = gpuLayers,
                 MainGpu = 0
             };
+            if (expertsInMemory)
+                KeepExpertsInMemory(modelParams);
 
             ApplyPerformanceTuning(modelParams, gpuLayers, fullOffload, largeModel, useKvQuant, flashAttention, profile, gpuMicroBatch);
 
@@ -223,8 +270,10 @@ namespace Malx_AI
             if (effectiveKvPerToken > 0 && memPool > 0)
             {
                 long kvBudget = memPool / 2;
-                long ctxByMemory = Math.Clamp(kvBudget / effectiveKvPerToken, 1024, 32768);
+                long ctxByMemory = Math.Clamp(kvBudget / effectiveKvPerToken, 1024, Math.Max(1024L, upperBound));
                 safeContext = Math.Clamp((uint)ctxByMemory, 1024u, Math.Max(1024u, upperBound));
+                // The weights are already in memory, so none are taken off again.
+                safeContext = LimitLongContext(safeContext, meta, profile, gpuResident, effectiveKvPerToken, 0, 0, 0);
             }
             else
             {
@@ -260,7 +309,40 @@ namespace Malx_AI
         /// context as if everything had to fit in VRAM alone systematically over-shrank
         /// it (a 9B model on an 8GB card planned ~3k even with 16GB of RAM free).
         /// </summary>
-        private static uint ResolveSafeContext(uint requestedContext, long fileBytes, GgufModelMetadata? meta, HardwareProfile profile, bool gpuCandidate, long kvBytesPerToken, long computeReserve)
+        private static uint ResolveSafeContext(uint requestedContext, long fileBytes, long cardBytes, GgufModelMetadata? meta, HardwareProfile profile, bool gpuCandidate, long kvBytesPerToken, long computeReserve) =>
+            LimitLongContext(PlanContext(requestedContext, fileBytes, cardBytes, meta, profile, gpuCandidate, kvBytesPerToken, computeReserve),
+                meta, profile, gpuCandidate, kvBytesPerToken, fileBytes, cardBytes, computeReserve);
+
+        /// <summary>
+        /// Past <see cref="StandardContextLimit"/> the context has to fit in memory that is free now, counted with the
+        /// larger attention heads some models state. Where that is unknown or short, the limit stays.
+        /// </summary>
+        private static uint LimitLongContext(uint context, GgufModelMetadata? meta, HardwareProfile profile, bool gpu, long kvBytesPerToken, long fileBytes, long cardBytes, long computeReserve)
+        {
+            if (context <= StandardContextLimit)
+                return context;
+            if (meta == null || kvBytesPerToken <= 0 || profile.FreeRamBytes <= 0)
+                return StandardContextLimit;
+
+            if (meta.KeyLength > 0 && meta.HeadCount > 0 && meta.EmbeddingLength / meta.HeadCount is > 0 and int usual && meta.KeyLength > usual)
+                kvBytesPerToken = kvBytesPerToken * meta.KeyLength / usual;
+
+            long freeRam = Math.Min(profile.FreeRamBytes, (long)(profile.AvailableRamBytes * 0.70));
+            long vram = gpu ? profile.AvailableVramBytes : 0;
+            long fits;
+            if (profile.UnifiedMemory)
+                fits = ((vram > 0 ? Math.Min(freeRam, vram) : freeRam) - fileBytes - computeReserve) / 2 / kvBytesPerToken;
+            else
+            {
+                const long sessionReserve = 512L * 1024 * 1024;
+                long onCard = vram > 0 && fileBytes - cardBytes <= freeRam ? (vram - cardBytes - computeReserve - sessionReserve) / kvBytesPerToken : 0;
+                fits = onCard >= StandardContextLimit ? onCard : (vram + freeRam - fileBytes - computeReserve) / 2 / kvBytesPerToken;
+            }
+
+            return (uint)Math.Clamp(fits, StandardContextLimit, context);
+        }
+
+        private static uint PlanContext(uint requestedContext, long fileBytes, long cardBytes, GgufModelMetadata? meta, HardwareProfile profile, bool gpuCandidate, long kvBytesPerToken, long computeReserve)
         {
             uint maxCtxForSize = fileBytes switch
             {
@@ -283,11 +365,11 @@ namespace Malx_AI
             if (gpuCandidate && profile.AvailableVramBytes > 0 && kvBytesPerToken > 0)
             {
                 const long sessionReserve = 512L * 1024 * 1024; // mirrors CalculateGpuLayerCount's cap
-                long vramForKv = profile.AvailableVramBytes - fileBytes - computeReserve - sessionReserve;
+                long vramForKv = profile.AvailableVramBytes - cardBytes - computeReserve - sessionReserve;
                 long fullOffloadCtx = vramForKv > 0 ? vramForKv / kvBytesPerToken : 0;
                 if (fullOffloadCtx >= 2048)
                 {
-                    uint capped = (uint)Math.Clamp(Math.Min((long)upperBound, fullOffloadCtx), 1024L, 65536L);
+                    uint capped = (uint)Math.Clamp(Math.Min((long)upperBound, fullOffloadCtx), 1024L, int.MaxValue);
                     return Math.Max(1024u, capped);
                 }
                 // else: cannot fully offload even at a minimal window → partial offload happens anyway,
@@ -295,7 +377,7 @@ namespace Malx_AI
             }
 
             long ramPool = (long)(profile.AvailableRamBytes * 0.70);
-            long memPool = gpuCandidate && profile.AvailableVramBytes > 0
+            long memPool = gpuCandidate && profile.AvailableVramBytes > 0 && !profile.UnifiedMemory
                 ? profile.AvailableVramBytes + ramPool
                 : ramPool;
 
@@ -303,7 +385,7 @@ namespace Malx_AI
             if (meta != null && kvBytesPerToken > 0 && memAfterWeights > 0)
             {
                 long kvBudget = memAfterWeights / 2;
-                long ctxByMemory = Math.Clamp(kvBudget / kvBytesPerToken, 1024, 32768);
+                long ctxByMemory = Math.Clamp(kvBudget / kvBytesPerToken, 1024, Math.Max(1024L, upperBound));
                 return Math.Clamp((uint)ctxByMemory, 1024u, Math.Max(1024u, upperBound));
             }
 
@@ -365,6 +447,9 @@ namespace Malx_AI
             return 0;
         }
 
+        internal static void KeepExpertsInMemory(ModelParams parameters) =>
+            parameters.TensorBufferOverrides.Add(new TensorBufferOverride(LocalModelMemory.ExpertTensorPattern, "CPU"));
+
         private static bool IsFullGpuOffload(int gpuLayers, int totalLayers)
             => totalLayers > 0 && gpuLayers >= totalLayers;
 
@@ -403,14 +488,13 @@ namespace Malx_AI
 
         public static string GetRecommendedModeLabel(HardwareProfile profile)
         {
-            if (profile.HasNvidiaGpu)
+            // Built-in graphics are not measured well enough to be the default; the person can choose them.
+            if (profile.IntegratedGpu)
+                return "CPU Only (built-in graphics are a choice)";
+
+            if (profile.HasUsableGpu)
             {
                 return "GPU Accelerated (Recommended)";
-            }
-
-            if (profile.HasAmdGpu)
-            {
-                return "CPU Only (Recommended for AMD on CUDA build)";
             }
 
             return "CPU Only (No compatible GPU detected)";
@@ -418,6 +502,9 @@ namespace Malx_AI
 
         private static HardwareProfile ProbeGraphicsHardware()
         {
+            if (GraphicsProbe is { } probe)
+                return probe();
+
             var profile = new HardwareProfile();
 
             try
@@ -456,6 +543,7 @@ namespace Malx_AI
                 }
 
                 profile.HasNvidiaGpu = names.Any(n => n.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase));
+                profile.HasUsableGpu = profile.HasNvidiaGpu && NativeBackendInit.GpuConfigured;
                 profile.HasAmdGpu = names.Any(n => n.Contains("AMD", StringComparison.OrdinalIgnoreCase) || n.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
 
                 if (profile.HasNvidiaGpu)
@@ -554,7 +642,7 @@ namespace Malx_AI
                 identity = _cachedGpuIdentity;
             }
 
-            return identity.HasNvidiaGpu
+            return identity.HasUsableGpu
                 && NativeBackendInit.GpuConfigured
                 && ShouldEnableFlashAttention(modelPath, identity);
         }
@@ -571,8 +659,8 @@ namespace Malx_AI
         }
 
         // Gemma 2 and Gemma 3 use attention/final-logit soft-capping that llama.cpp's Flash
-        // Attention kernels skip, exploding the logits into NaNs. Gemma 4 runs via the CLI
-        // runner, not this path. The name match is intentionally broad (any non-"gemma-4"
+        // Attention kernels skip, exploding the logits into NaNs. Gemma 4
+        // does not. The name match is intentionally broad (any non-"gemma-4"
         // gemma) so a renamed GGUF still gets the safe path.
         private static bool IsSoftCappingModel(string fileName)
         {
@@ -746,27 +834,16 @@ namespace Malx_AI
             // overflowed the card → cudaMalloc OOM at context creation → crash on the very first
             // role. One sequence is all this app uses, and n_seq_max=1 shrinks memory for every
             // model (strictly safe — sequence 0 always exists, so KV save/load still works).
-            //
-            // IMPORTANT: setting this property is NOT enough. LLamaSharp 0.26.0's
-            // ToLlamaContextParams reads SeqMax and then OVERWRITES n_seq_max with
-            // clamp(n_ctx/8, 10, 64), so contexts must be created through LlamaContextFactory,
-            // which restores n_seq_max=1 after that overwrite. We still set it here so the value is
-            // correct if the library is ever fixed, and to document intent at the params level.
             modelParams.SeqMax = 1;
 
-            // Compact the KV cache when fragmentation passes 10% — prevents spurious
-            // NoKvSlot failures in long interactive sessions. LLamaSharp 0.26 marks the
-            // property obsolete (upstream llama.cpp is deprecating manual defrag), but it is
-            // still honored in this version; keep the behavior until the library removes it.
-#pragma warning disable CS0612
-            modelParams.DefragThreshold = 0.1f;
-#pragma warning restore CS0612
-            modelParams.UseMemorymap = true;
+            GraphicsCards.Limit(modelParams);
+
+            modelParams.LoadMode = LLama.Native.LLamaLoadMode.MemoryMap;
         }
 
         // Physical core count probed once. nvidia-smi-style external probe is the
         // pattern already used in this class; fall back to a safe heuristic.
-        private static readonly Lazy<int> PhysicalCoreCount = new(ProbePhysicalCoreCount);
+        private static readonly Lazy<int> PhysicalCoreCount = new(() => PhysicalCoreProbe?.Invoke() ?? ProbePhysicalCoreCount());
 
         private static int ProbePhysicalCoreCount()
         {
@@ -799,7 +876,28 @@ namespace Malx_AI
             return logical >= 8 ? logical / 2 : Math.Max(1, logical - 1);
         }
 
-        private static long GetFreeGpuMemoryBytes() => QueryLargestNvidiaMemoryBytes("memory.free");
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MemoryStatus
+        {
+            public uint Length, Load;
+            public ulong TotalPhysical, FreePhysical, TotalPageFile, FreePageFile, TotalVirtual, FreeVirtual, FreeExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+        internal static long FreeRamBytes() => FreeRamProbe?.Invoke() ?? WindowsFreeRamBytes();
+
+        private static long WindowsFreeRamBytes()
+        {
+            if (!OperatingSystem.IsWindows())
+                return 0;
+            var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+            return GlobalMemoryStatusEx(ref status) ? (long)status.FreePhysical : 0;
+        }
+
+        private static long GetFreeGpuMemoryBytes() => FreeGpuMemoryProbe?.Invoke() ?? QueryLargestNvidiaMemoryBytes("memory.free");
 
         /// <summary>Largest per-GPU value of an nvidia-smi memory field (MiB), in bytes; 0 if unavailable.</summary>
         private static long QueryLargestNvidiaMemoryBytes(string field)

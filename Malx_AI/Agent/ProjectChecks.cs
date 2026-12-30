@@ -242,9 +242,23 @@ namespace Malx_AI.Agent
             catch { return path; }
         }
 
-        /// <summary>Runs the check with a time limit. Never throws for a failing build; that is a result.</summary>
-        public static async Task<ProjectCheckResult> RunAsync(ProjectCheckCommand command, TimeSpan timeout, CancellationToken token)
+        // The agent's own scope, never one made from the check's folder: a command could have swapped that for a link.
+        private static PosixRun? PosixStart(ProjectCheckCommand command, AgentScope? scope)
         {
+            if (!AgentShellHost.CanRunPosix || scope == null || !scope.Allows(command.WorkingDirectory))
+                return null;
+            // "cmd.exe /d /c npm ..." on Windows is plain "npm ..." here.
+            IEnumerable<string> words = command.FileName == "cmd.exe" ? command.Arguments.Skip(2) : command.Arguments.Prepend(command.FileName);
+            string line = string.Join(' ', words.Select(word => "'" + word.Replace("'", "'\\''") + "'"));
+            try { return AgentShellHost.Posix!.Prepare(line, scope, command.WorkingDirectory); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>Runs the check with a time limit. Never throws for a failing build; that is a result.</summary>
+        public static async Task<ProjectCheckResult> RunAsync(ProjectCheckCommand command, TimeSpan timeout, CancellationToken token, AgentScope? scope = null, AgentRunJournal? journal = null)
+        {
+            // The check runs the project's own scripts, and those can write files too.
+            await using AgentCommandChanges.Window? watched = journal == null || scope == null ? null : await Task.Run(() => journal.WatchCommand(scope), token).ConfigureAwait(false);
             var clock = Stopwatch.StartNew();
             var start = new ProcessStartInfo(command.FileName)
             {
@@ -260,6 +274,26 @@ namespace Malx_AI.Agent
                 start.ArgumentList.Add(arg);
             start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
             start.Environment["NO_COLOR"] = "1";
+            AgentTempFolder.Use(start, scope);
+
+            // A build runs the project's own code, so off Windows it goes through the same switch and sandbox as a command.
+            ProcessStartInfo plain = start;
+            PosixRun? run;
+            try
+            {
+                run = !OperatingSystem.IsWindows() ? PosixStart(command, scope)
+                    : scope == null ? null : await Task.Run(() => AgentShellHost.Confine(command.FileName, () => plain, scope, command.WorkingDirectory, null), token).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException) when (OperatingSystem.IsWindows())
+            {
+                // Nobody allowed this folder's commands to run without the lock.
+                return new ProjectCheckResult(command, ProjectCheckOutcome.Unavailable, [], clock.Elapsed, "Windows cannot lock it into this folder");
+            }
+            using PosixRun? posix = run;
+            if (posix != null)
+                start = posix.StartInfo;
+            else if (!OperatingSystem.IsWindows())
+                return new ProjectCheckResult(command, ProjectCheckOutcome.Unavailable, [], clock.Elapsed, "it cannot be confined on this system");
 
             Process? process;
             try
@@ -280,6 +314,8 @@ namespace Malx_AI.Agent
                 process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
+                if (posix != null)
+                    process.StandardInput.Close();
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
                 limit.CancelAfter(timeout);
                 try
@@ -288,7 +324,13 @@ namespace Malx_AI.Agent
                 }
                 catch (OperationCanceledException)
                 {
-                    try { process.Kill(entireProcessTree: true); }
+                    try
+                    {
+                        if (posix != null)
+                            posix.Kill(process);
+                        else
+                            process.Kill(entireProcessTree: true);
+                    }
                     catch { }
                     token.ThrowIfCancellationRequested();
                     return new ProjectCheckResult(command, ProjectCheckOutcome.TimedOut, [], clock.Elapsed);

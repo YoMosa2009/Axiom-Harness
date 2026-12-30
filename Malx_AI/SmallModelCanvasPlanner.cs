@@ -128,8 +128,8 @@ namespace Malx_AI
         /// must follow goes in the user turn, next to the task, where a tiny model follows it.
         /// </summary>
         public const string MicroSystemPrompt =
-            "You are Axiom running a very small local model. You write content in a simple plain-text format, "
-            + "and Axiom turns it into the finished visual. Never write HTML, CSS, or code, and never explain what you will do.";
+            "You are Yardcat running a very small local model. You write content in a simple plain-text format, "
+            + "and Yardcat turns it into the finished visual. Never write HTML, CSS, or code, and never explain what you will do.";
 
         /// <summary>
         /// The user turn for a small-model canvas plan: the task, then the exact format with a
@@ -148,7 +148,7 @@ namespace Malx_AI
                     // A worked example on an unrelated topic: a 0.6B model copies a concrete
                     // example far more faithfully than a <placeholder> template, which it
                     // followed only as far as TITLE/SUBTITLE before dropping the SLIDE lines.
-                    builder.AppendLine("Axiom designs the slides. You write only the slide text. Every slide starts with a line beginning \"SLIDE:\".");
+                    builder.AppendLine("Yardcat designs the slides. You write only the slide text. Every slide starts with a line beginning \"SLIDE:\".");
                     builder.AppendLine();
                     builder.AppendLine("Example of the format (for a different topic):");
                     builder.AppendLine("TITLE: Healthy Sleep");
@@ -167,7 +167,7 @@ namespace Malx_AI
                 case SkillSmallModelFormats.Chart:
                     // Concrete example, not "<category> | <number>": the 0.6B model copied the
                     // placeholder line itself in 2 of 5 live samples.
-                    builder.AppendLine("Axiom draws the chart. You write only the data.");
+                    builder.AppendLine("Yardcat draws the chart. You write only the data.");
                     builder.AppendLine();
                     builder.AppendLine("Example of the format (for a different topic):");
                     builder.AppendLine("TITLE: Rainfall by season");

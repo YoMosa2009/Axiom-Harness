@@ -96,7 +96,7 @@ namespace Malx_AI.Tests
             await compactor.CompactIfNeededAsync("goal", history, new SummarizingModel(), ["C:\\proj\\file0.js"], null, null, CancellationToken.None);
 
             Assert.Equal(AgentRunCompactor.SummaryTool, history[0].Call.Tool);
-            Assert.Contains("Files changed in this run (Axiom's record): C:\\proj\\file0.js", history[0].Observation);
+            Assert.Contains("Files changed in this run (Yardcat's record): C:\\proj\\file0.js", history[0].Observation);
             Assert.Equal(5, history.Count);
         }
 
@@ -111,8 +111,8 @@ namespace Malx_AI.Tests
 
             Assert.Contains("model-written checkpoint", description);
             string checkpoint = history[0].Observation;
-            Assert.Contains("- C:\\proj\\file0.js\n(from Axiom's record of this run)", checkpoint.Replace("\r", ""));
-            Assert.Contains("Not in Axiom's record, so treat as NOT changed: C:\\proj\\invented.js", checkpoint);
+            Assert.Contains("- C:\\proj\\file0.js\n(from Yardcat's record of this run)", checkpoint.Replace("\r", ""));
+            Assert.Contains("Not in Yardcat's record, so treat as NOT changed: C:\\proj\\invented.js", checkpoint);
             Assert.Contains("## Next step\nRun the tests.", checkpoint.Replace("\r", ""));
         }
 

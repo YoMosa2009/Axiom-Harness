@@ -315,7 +315,7 @@ namespace Malx_AI
                 var builder = new StringBuilder();
                 builder.AppendLine("[AXIOM ATTACHED CAPABILITIES]");
                 builder.AppendLine($"Surface: {surfaceName}. These capabilities are attached globally and apply regardless of the selected model or mode.");
-                builder.AppendLine("Use a capability only when it is relevant to the user's request. Attached Skills are procedures, not proof that an external action occurred. Plugins expose only the tools and connectors the Axiom host actually provides on this turn. Never claim that a file was created, code ran, the web was searched, or an external service changed unless a host tool result confirms it. If a requested exporter or tool is unavailable, provide the best directly usable fallback and state the limitation briefly.");
+                builder.AppendLine("Use a capability only when it is relevant to the user's request. Attached Skills are procedures, not proof that an external action occurred. Plugins expose only the tools and connectors the Yardcat host actually provides on this turn. Never claim that a file was created, code ran, the web was searched, or an external service changed unless a host tool result confirms it. If a requested exporter or tool is unavailable, provide the best directly usable fallback and state the limitation briefly.");
 
                 if (attachedSkills.Count > 0 && capableModel)
                 {
@@ -624,7 +624,7 @@ namespace Malx_AI
                 Name = "PDF Studio",
                 Description = "Lays out print-ready reports and documents, rendered in Project Canvas.",
                 Instructions = "Establish the audience and purpose from the request, then write the whole document: a strong title, an executive summary when the length warrants one, a logical heading hierarchy, readable paragraphs, accessible tables, and source notes. Preserve facts, figures, and wording from attached documents exactly as supplied.",
-                Boundaries = "Never claim a PDF file was written, saved, exported, or attached; Axiom renders the document and the user exports it. Never invent figures, citations, or sources the request and attachments did not supply.",
+                Boundaries = "Never claim a PDF file was written, saved, exported, or attached; Yardcat renders the document and the user exports it. Never invent figures, citations, or sources the request and attachments did not supply.",
                 ActivationTerms = "pdf,report,white paper,whitepaper,print-ready,print ready,handout,brochure,one-pager,one pager,memo,datasheet",
                 DeliverableFormat = SkillDeliverableFormats.Html,
                 CanvasTerms = "pdf,report,white paper,whitepaper,print-ready,print ready,handout,brochure,one-pager,one pager,datasheet",
@@ -654,7 +654,7 @@ namespace Malx_AI
                 Name = "Document Summarizer",
                 Description = "Summarizes attached files in chat with traceable findings and explicit gaps.",
                 Instructions = "Read the supplied document context before answering. Identify the purpose, the main claims, decisions, evidence, dates, named entities, risks, and action items. Distinguish what the document states from what you infer. Cite page, slide, sheet, section, or filename markers whenever the extracted context provides them, and say plainly which parts of the file did not extract.",
-                Boundaries = "This Skill answers in chat and never produces a rendered artifact. Never invent content that is absent from the extracted context, and never ask the user to reattach a file Axiom already supplied in the prompt.",
+                Boundaries = "This Skill answers in chat and never produces a rendered artifact. Never invent content that is absent from the extracted context, and never ask the user to reattach a file Yardcat already supplied in the prompt.",
                 ActivationTerms = "summarize,summarise,summary,key points,main points,tldr,tl;dr,gist,recap",
                 IconGlyph = "\u2261",
                 IsBuiltIn = true
@@ -664,7 +664,7 @@ namespace Malx_AI
                 Id = "code-review",
                 Name = "Code Review",
                 Description = "Reviews, repairs, and verifies code in chat with implementation-first discipline.",
-                Instructions = "Understand the requested behavior and read the supplied code or repository evidence before proposing a change. Prioritize correctness, security, data loss, concurrency, and runtime integration over style. Keep changes scoped, preserve unrelated behavior, return complete runnable code or a valid Axiom codebase patch when the surface requires it, and verify with the build, test, or sandbox tools the host exposes.",
+                Instructions = "Understand the requested behavior and read the supplied code or repository evidence before proposing a change. Prioritize correctness, security, data loss, concurrency, and runtime integration over style. Keep changes scoped, preserve unrelated behavior, return complete runnable code or a valid Yardcat codebase patch when the surface requires it, and verify with the build, test, or sandbox tools the host exposes.",
                 Boundaries = "This Skill answers in chat and never produces a rendered artifact. Never claim files changed, a build ran, or tests passed unless a host tool result confirms it. Never rewrite code you were not shown.",
                 ActivationTerms = "code,bug,debug,fix,refactor,review,repository,repo,compile,build,test,stack trace,exception,function,class,api",
                 IconGlyph = "</>",
@@ -678,8 +678,8 @@ namespace Malx_AI
             {
                 Id = WebResearchPluginId,
                 Name = "Web Research",
-                Description = "Adds current-source research behavior using Axiom's existing web search pipeline.",
-                Instructions = "Use Axiom's web_search tool for current, unstable, niche, source-backed, policy, pricing, release, legal, medical, or financial claims when the tool is exposed. Resolve references from prior turns into a standalone query, prefer focused searches, synthesize results, and cite only evidence the tool actually returned. If web_search is unavailable, state that current verification is unavailable instead of fabricating sources.",
+                Description = "Adds current-source research behavior using Yardcat's existing web search pipeline.",
+                Instructions = "Use Yardcat's web_search tool for current, unstable, niche, source-backed, policy, pricing, release, legal, medical, or financial claims when the tool is exposed. Resolve references from prior turns into a standalone query, prefer focused searches, synthesize results, and cite only evidence the tool actually returned. If web_search is unavailable, state that current verification is unavailable instead of fabricating sources.",
                 ActivationTerms = "latest,current,today,recent,news,source,citation,verify,search,look up,online,price,release,documentation,policy,law,medical,financial",
                 CapabilityLabel = "Web search",
                 IconGlyph = "◎"
@@ -688,7 +688,7 @@ namespace Malx_AI
             {
                 Id = DataLabPluginId,
                 Name = "Data Lab",
-                Description = "Combines Axiom's Python sandbox and calculator for reproducible analysis.",
+                Description = "Combines Yardcat's Python sandbox and calculator for reproducible analysis.",
                 Instructions = "Use calculate for direct arithmetic and unit conversions. Use run_python only for meaningful multi-step computation, validation, data transformation, or chart generation when the host exposes it. Keep code self-contained, use the standard library unless the runtime confirms another package, print the result needed for verification, and integrate tool output into the answer. Never install packages or claim execution without a tool result.",
                 ActivationTerms = "analyze,data,csv,spreadsheet,chart,graph,plot,calculate,compute,statistics,average,median,percent,python,run code",
                 CapabilityLabel = "Python + calculator",
@@ -698,8 +698,8 @@ namespace Malx_AI
             {
                 Id = FileIntelligencePluginId,
                 Name = "File Intelligence",
-                Description = "Uses Axiom's attachment extraction and retrieval context across supported file types.",
-                Instructions = "Treat Axiom-provided attachment blocks and retrieved chunks as the readable file contents. Ground answers in those blocks, retain filename/page/slide/sheet markers, identify extraction gaps, and never ask the user to upload content already present. This plugin does not grant arbitrary filesystem access; use only attachments and host-provided workspace tools.",
+                Description = "Uses Yardcat's attachment extraction and retrieval context across supported file types.",
+                Instructions = "Treat Yardcat-provided attachment blocks and retrieved chunks as the readable file contents. Ground answers in those blocks, retain filename/page/slide/sheet markers, identify extraction gaps, and never ask the user to upload content already present. This plugin does not grant arbitrary filesystem access; use only attachments and host-provided workspace tools.",
                 ActivationTerms = "file,document,attachment,pdf,docx,pptx,presentation,spreadsheet,xlsx,csv,ebook,code file,summarize",
                 CapabilityLabel = "Attachments + retrieval",
                 IconGlyph = "▱"
@@ -708,7 +708,7 @@ namespace Malx_AI
             {
                 Id = ConnectedAppsPluginId,
                 Name = "Connected Apps",
-                Description = "Packages Axiom's configured MCP connectors for cloud and Hybrid Local models.",
+                Description = "Packages Yardcat's configured MCP connectors for cloud and Hybrid Local models.",
                 Instructions = "Use only connector tools the host exposes for the current turn. Read before writing when practical, follow each tool schema exactly, and confirm the target before consequential actions. A connector may require setup in Settings and may be unavailable in local-only inference. Never claim an email, file, task, or external record changed unless the connector tool returns success.",
                 ActivationTerms = "gmail,email,drive,google,todoist,dropbox,github,connector,connected app,calendar,task,cloud file",
                 CapabilityLabel = "Configured connectors",
@@ -719,7 +719,7 @@ namespace Malx_AI
                 Id = CreatorStudioPluginId,
                 Name = "Creator Studio",
                 Description = "Coordinates attached document and presentation Skills into consistent deliverables.",
-                Instructions = "For a requested deliverable, choose the relevant attached authoring Skill, preserve user-provided facts and branding instructions, maintain consistent terminology, and perform a final structure/readability check. Use only confirmed Axiom exporters or artifact surfaces. If binary export is unavailable, return a directly usable source format and label it accurately rather than claiming a file exists.",
+                Instructions = "For a requested deliverable, choose the relevant attached authoring Skill, preserve user-provided facts and branding instructions, maintain consistent terminology, and perform a final structure/readability check. Use only confirmed Yardcat exporters or artifact surfaces. If binary export is unavailable, return a directly usable source format and label it accurately rather than claiming a file exists.",
                 ActivationTerms = "pdf,report,document,powerpoint,pptx,slides,presentation,deck,handout,brochure,deliverable",
                 CapabilityLabel = "Authoring workflows",
                 IconGlyph = "✦"

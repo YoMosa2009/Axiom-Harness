@@ -112,14 +112,14 @@ namespace Malx_AI.Agent
         /// that already existed is copied, a file the agent is creating is not, and later changes
         /// to either are the agent's own work. Returns the copy's path when one was made.
         /// </summary>
-        public string? BeforeChange(string path)
+        public string? BeforeChange(string path, AgentScope? scope = null)
         {
             if (string.IsNullOrWhiteSpace(path))
                 return null;
 
             // The run's undo record keeps its own "first change in this run" state, separate from
             // the task-wide safety copy below.
-            Journal?.BeforeChange(path);
+            Journal?.BeforeChange(path, scope);
 
             lock (_gate)
             {
@@ -135,7 +135,10 @@ namespace Malx_AI.Agent
 
                 string copy = Path.Combine(Root, RelativeLocationFor(path));
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-                File.Copy(path, copy, overwrite: true);
+                if (scope != null && ConfinedFiles.Needed(scope))
+                    File.WriteAllBytes(copy, ConfinedFiles.ReadAllBytes(scope, path));
+                else
+                    File.Copy(path, copy, overwrite: true);
                 lock (_gate)
                     _saved.Add(new AgentBackedUpFile(path, copy));
                 return copy;
@@ -190,17 +193,22 @@ namespace Malx_AI.Agent
     /// Undo never destroys anything. A restored file's run-time version and a removed new file
     /// are both moved into <c>undone\</c> under <see cref="Root"/>, so undoing an undo is a copy
     /// away. A file that changed again after the run (the user edited it) is left alone and
-    /// reported, rather than silently losing that edit. Changes made by shell commands are not
-    /// recorded and cannot be undone here.
+    /// reported, rather than silently losing that edit. What commands change in the project is found by
+    /// <see cref="AgentCommandChanges"/>; what that cannot cover is in <see cref="Notes"/>.
     /// </remarks>
     public sealed class AgentRunJournal
     {
         private const long MaxCopyBytes = 200L * 1024 * 1024;
+        /// <summary>A command can make thousands of files. Undo covers all of them; the list on the answer stays readable.</summary>
+        private const int MaxListed = 300;
 
-        private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Entry> _entries = new(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _order = new();
         private readonly List<string> _createdFolders = new();
+        private readonly List<string> _deletedFolders = new();
+        private readonly List<string> _notes = new();
         private readonly object _gate = new();
+        private int _noticed;
 
         private sealed class Entry
         {
@@ -211,15 +219,34 @@ namespace Malx_AI.Agent
             public DateTime? SealedWriteTimeUtc { get; set; }
             public long? SealedLength { get; set; }
             public string? SealedHash { get; set; }
+            /// <summary>Linux and macOS: the resolved project folder that undo must stay in.</summary>
+            [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            public string? Root { get; set; }
+            /// <summary>Windows: the project folder the file was in. A command can put a link in its place later.</summary>
+            public string? Project { get; set; }
+            /// <summary>When it was noticed, for a background command's change that is added later. Not saved.</summary>
+            public int Order { get; set; }
+        }
+
+        /// <summary>A change a command made, with the copy from before it.</summary>
+        internal sealed class CommandChange
+        {
+            public required string Path { get; init; }
+            internal required object Entry { get; init; }
+            /// <summary>Counts up with every change that is noticed.</summary>
+            internal int Order { get; init; }
         }
 
         private const string ManifestName = "journal.json";
         private const long MaxHashBytes = 64L * 1024 * 1024;
 
         private sealed record ManifestEntry(string Path, bool ExistedBefore, string? CopyPath, bool TooLargeToCopy,
-            DateTime? SealedWriteTimeUtc, long? SealedLength, string? SealedHash);
+            DateTime? SealedWriteTimeUtc, long? SealedLength, string? SealedHash,
+            [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Root = null,
+            [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Project = null);
 
-        private sealed record Manifest(List<ManifestEntry> Entries, List<string> CreatedFolders, bool IsUndone, bool Sealed);
+        private sealed record Manifest(List<ManifestEntry> Entries, List<string> CreatedFolders, bool IsUndone, bool Sealed,
+            List<string>? DeletedFolders = null, List<string>? Notes = null);
 
         /// <summary>True once <see cref="Seal"/> ran: the run is over and its record is on disk.</summary>
         public bool IsSealed { get; private set; }
@@ -241,14 +268,17 @@ namespace Malx_AI.Agent
                 var journal = new AgentRunJournal(root) { IsUndone = manifest.IsUndone, IsSealed = manifest.Sealed };
                 foreach (ManifestEntry e in manifest.Entries ?? [])
                 {
-                    if (journal._entries.TryAdd(e.Path, new Entry
+                    string same = Same(e.Path);
+                    if (journal._entries.TryAdd(same, new Entry
                         {
                             Path = e.Path, ExistedBefore = e.ExistedBefore, CopyPath = e.CopyPath, TooLargeToCopy = e.TooLargeToCopy,
-                            SealedWriteTimeUtc = e.SealedWriteTimeUtc, SealedLength = e.SealedLength, SealedHash = e.SealedHash
+                            SealedWriteTimeUtc = e.SealedWriteTimeUtc, SealedLength = e.SealedLength, SealedHash = e.SealedHash, Root = e.Root, Project = e.Project
                         }))
-                        journal._order.Add(e.Path);
+                        journal._order.Add(same);
                 }
                 journal._createdFolders.AddRange(manifest.CreatedFolders ?? []);
+                journal._deletedFolders.AddRange(manifest.DeletedFolders ?? []);
+                journal._notes.AddRange(manifest.Notes ?? []);
                 return journal;
             }
             catch
@@ -267,8 +297,8 @@ namespace Malx_AI.Agent
                 {
                     manifest = new Manifest(
                         _order.Select(p => _entries[p]).Select(e => new ManifestEntry(e.Path, e.ExistedBefore, e.CopyPath, e.TooLargeToCopy,
-                            e.SealedWriteTimeUtc, e.SealedLength, e.SealedHash)).ToList(),
-                        _createdFolders.ToList(), IsUndone, IsSealed);
+                            e.SealedWriteTimeUtc, e.SealedLength, e.SealedHash, e.Root, e.Project)).ToList(),
+                        _createdFolders.ToList(), IsUndone, IsSealed, _deletedFolders.ToList(), _notes.ToList());
                 }
                 Directory.CreateDirectory(Root);
                 string target = System.IO.Path.Combine(Root, ManifestName);
@@ -303,16 +333,22 @@ namespace Malx_AI.Agent
         }
 
         /// <summary>Copies with a flush to disk: a power cut after a checkpoint must not leave a zero-filled copy.</summary>
-        private static void CopyDurably(string source, string target)
+        private static void CopyDurably(string source, string target, AgentScope? from = null, AgentScope? into = null)
         {
-            using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var input = from != null ? ConfinedFiles.Read(from, source)
+                : new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var output = into != null ? ConfinedFiles.Write(into, target)
+                : new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 input.CopyTo(output);
                 output.Flush(flushToDisk: true);
+                // Through the open file: the path may mean something else by now.
+                try { File.SetLastWriteTimeUtc(output.SafeFileHandle, File.GetLastWriteTimeUtc(input.SafeFileHandle)); }
+                catch { /* the timestamp is a hint; the hash decides */ }
+                // A script must still be executable after its copy is put back.
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(output.SafeFileHandle, File.GetUnixFileMode(input.SafeFileHandle) & (UnixFileMode)0x1FF);
             }
-            try { File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(source)); }
-            catch { /* the timestamp is a hint; the hash decides */ }
         }
 
         public AgentRunJournal(string root)
@@ -331,8 +367,8 @@ namespace Malx_AI.Agent
         /// </summary>
         public static bool TouchedSameFiles(AgentRunJournal earlier, AgentRunJournal later)
         {
-            var laterFiles = new HashSet<string>(later.ChangedFiles, StringComparer.OrdinalIgnoreCase);
-            return earlier.ChangedFiles.Any(laterFiles.Contains);
+            var laterFiles = new HashSet<string>(later.Keys(), StringComparer.OrdinalIgnoreCase);
+            return earlier.Keys().Any(laterFiles.Contains);
         }
 
         /// <summary>Files this run changed or created, in the order it first touched them.</summary>
@@ -341,8 +377,14 @@ namespace Malx_AI.Agent
             get
             {
                 lock (_gate)
-                    return _order.ToList();
+                    return _order.Select(path => _entries[path].Path).ToList();
             }
+        }
+
+        private List<string> Keys()
+        {
+            lock (_gate)
+                return _order.ToList();
         }
 
         public int CreatedCount
@@ -354,20 +396,133 @@ namespace Malx_AI.Agent
             }
         }
 
+        /// <summary>What this run changed that Undo cannot put back, in words for the user.</summary>
+        public IReadOnlyList<string> Notes
+        {
+            get
+            {
+                lock (_gate)
+                    return _notes.ToList();
+            }
+        }
+
+        internal void Note(string note)
+        {
+            lock (_gate)
+            {
+                if (!IsSealed && !_notes.Contains(note))
+                    _notes.Add(note);
+            }
+        }
+
+        /// <summary>Call before a command starts, not on the UI thread; end what it returns when the command is over.</summary>
+        internal AgentCommandChanges.Window WatchCommand(AgentScope scope, bool background = false, bool leavesProject = false) =>
+            AgentCommandChanges.Begin(this, scope, background, leavesProject);
+
+        internal bool Has(string path)
+        {
+            lock (_gate)
+                return IsSealed || _entries.ContainsKey(Same(path));
+        }
+
+        /// <param name="pending">A background command's: kept apart from the copy that a file tool may make of the same file meanwhile.</param>
+        /// <summary>Takes over the copy from before a command's change. It counts only once <see cref="Add"/> is called.</summary>
+        internal CommandChange Keep(string path, bool existed, string? copy, AgentScope scope, bool pending = false)
+        {
+            int order = System.Threading.Interlocked.Increment(ref _noticed);
+            string? kept = null;
+            if (copy != null)
+            {
+                try
+                {
+                    kept = System.IO.Path.Combine(Root, pending ? System.IO.Path.Combine("before-background", order.ToString()) : "before", AgentFileBackup.RelativeLocationFor(path));
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(kept)!);
+                    // No flush for each: a command can change thousands of files.
+                    File.Copy(copy, kept, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    kept = null;
+                }
+            }
+            return new CommandChange
+            {
+                Path = path,
+                Order = order,
+                Entry = new Entry
+                {
+                    Order = order, Path = path, ExistedBefore = existed, CopyPath = kept, TooLargeToCopy = existed && kept == null,
+                    Root = ConfinedFiles.Needed(scope) ? AgentScope.RealPath(scope.RootPath) : null, Project = ProjectOf(scope, path)
+                }
+            };
+        }
+
+        /// <summary>The change that was noticed first counts: its copy is what the file was before the run.</summary>
+        internal void Add(CommandChange change)
+        {
+            lock (_gate)
+            {
+                string same = Same(change.Path);
+                if (!IsSealed && _entries.TryAdd(same, (Entry)change.Entry))
+                    _order.Add(same);
+                else if (!IsSealed && change.Order < _entries[same].Order)
+                    _entries[same] = (Entry)change.Entry;
+            }
+        }
+
+        /// <summary>One name for a file. Linux and macOS: a project opened through a link gives its files two, and macOS' /tmp and /var are links.</summary>
+        private static string Same(string path)
+        {
+            if (OperatingSystem.IsWindows())
+                return path;
+            // Only its folders are followed: a file that is a link itself is another file than the one it leads to.
+            try { return System.IO.Path.GetDirectoryName(path) is { } folder ? System.IO.Path.Combine(AgentScope.RealPath(folder), System.IO.Path.GetFileName(path)) : path; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return path; }
+        }
+
+        internal void AddFolders(IEnumerable<string> created, IEnumerable<string> deleted)
+        {
+            lock (_gate)
+            {
+                if (IsSealed)
+                    return;
+                _createdFolders.AddRange(created.Except(_createdFolders, StringComparer.OrdinalIgnoreCase).ToList());
+                // One the run made itself does not come back.
+                _deletedFolders.AddRange(deleted.Except(_deletedFolders, StringComparer.OrdinalIgnoreCase)
+                    .Where(folder => !_createdFolders.Any(made => folder.Equals(made, StringComparison.OrdinalIgnoreCase)
+                        || folder.StartsWith(made + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToList());
+            }
+        }
+
+        private static string? ProjectOf(AgentScope? scope, string path) =>
+            OperatingSystem.IsWindows() && scope is { EntireComputer: false, RootPath: { Length: > 0 } root }
+                && path.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root)) + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                ? root : null;
+
+        /// <summary>A file and the project folder with the links resolved, when the file was named by another way than the project.</summary>
+        private static (string Path, string? Root) InProject(string path, string? root) =>
+            OperatingSystem.IsWindows() || root == null || path.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(root) + "/", StringComparison.Ordinal)
+                ? (path, root) : (Same(path), AgentScope.RealPath(root));
+
         /// <summary>Captures observed run changes while its before-copies still exist.</summary>
         public IReadOnlyList<WorkplaceFileChange> CaptureFileChanges(string? projectRoot = null)
         {
             List<Entry> entries;
             lock (_gate) entries = _order.Select(path => _entries[path]).ToList();
-            return entries.Select(entry => WorkplaceFileChange.FromFiles(entry.Path, entry.CopyPath, entry.ExistedBefore, projectRoot))
+            return entries.Take(MaxListed).Select(entry =>
+                {
+                    var (path, root) = InProject(entry.Path, projectRoot);
+                    return WorkplaceFileChange.FromFiles(path, entry.CopyPath, entry.ExistedBefore, root);
+                })
                 .OfType<WorkplaceFileChange>().ToArray();
         }
 
         /// <summary>Call before the run changes <paramref name="path"/>; only the first call per file counts.</summary>
-        public void BeforeChange(string path)
+        public void BeforeChange(string path, AgentScope? scope = null)
         {
             if (string.IsNullOrWhiteSpace(path))
                 return;
+            string? root = scope != null && ConfinedFiles.Needed(scope) ? AgentScope.RealPath(scope.RootPath) : null;
 
             string full;
             try
@@ -379,9 +534,11 @@ namespace Malx_AI.Agent
                 return;
             }
 
+            string same = Same(full);
+            AgentCommandChanges.BeforeFileTool(same);
             lock (_gate)
             {
-                if (_entries.ContainsKey(full))
+                if (_entries.ContainsKey(same))
                     return;
             }
 
@@ -402,7 +559,7 @@ namespace Malx_AI.Agent
                 {
                     string copy = System.IO.Path.Combine(Root, "before", AgentFileBackup.RelativeLocationFor(full));
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(copy)!);
-                    CopyDurably(full, copy);
+                    CopyDurably(full, copy, from: root == null ? null : scope);
                     entry = new Entry { Path = full, ExistedBefore = true, CopyPath = copy };
                 }
             }
@@ -412,10 +569,13 @@ namespace Malx_AI.Agent
                 entry = new Entry { Path = full, ExistedBefore = true, TooLargeToCopy = true };
             }
 
+            entry.Root = root;
+            entry.Project = ProjectOf(scope, full);
+            entry.Order = System.Threading.Interlocked.Increment(ref _noticed);
             lock (_gate)
             {
-                if (_entries.TryAdd(full, entry))
-                    _order.Add(full);
+                if (_entries.TryAdd(same, entry))
+                    _order.Add(same);
             }
         }
 
@@ -425,6 +585,7 @@ namespace Malx_AI.Agent
         /// </summary>
         public void Seal()
         {
+            AgentCommandChanges.EndRun(this);
             lock (_gate)
             {
                 foreach (Entry entry in _entries.Values)
@@ -442,6 +603,8 @@ namespace Malx_AI.Agent
                         entry.SealedLength = null;
                     }
                 }
+                if (_order.Count > MaxListed)
+                    _notes.Insert(0, $"The list shows the first {MaxListed} of {_order.Count} changed files. Undo covers all of them.");
                 IsSealed = true;
             }
             SaveManifest();
@@ -467,6 +630,12 @@ namespace Malx_AI.Agent
             {
                 try
                 {
+                    if (entry.Project != null && !AgentScope.Folder(entry.Project).Allows(entry.Path))
+                    {
+                        skipped.Add($"{entry.Path} (a link there now leads out of the project)");
+                        continue;
+                    }
+
                     if (ChangedSinceSeal(entry))
                     {
                         skipped.Add($"{entry.Path} (changed after the run, left as it is)");
@@ -481,14 +650,16 @@ namespace Malx_AI.Agent
                             continue;
                         }
 
-                        MoveAside(entry.Path);
-                        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(entry.Path)!);
-                        CopyDurably(entry.CopyPath, entry.Path);
+                        MoveAside(entry);
+                        AgentScope? into = entry.Root == null ? null : AgentScope.Folder(entry.Root);
+                        if (into == null)
+                            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(entry.Path)!);
+                        CopyDurably(entry.CopyPath, entry.Path, into: into);
                         restored.Add(entry.Path);
                     }
                     else if (File.Exists(entry.Path))
                     {
-                        MoveAside(entry.Path);
+                        MoveAside(entry);
                         removed.Add(entry.Path);
                     }
                 }
@@ -498,9 +669,24 @@ namespace Malx_AI.Agent
                 }
             }
 
-            RemoveCreatedFoldersIfEmpty();
+            string? confined = entries.FirstOrDefault(e => e.Root != null)?.Root, project = entries.FirstOrDefault(e => e.Project != null)?.Project;
+            RemoveCreatedFoldersIfEmpty(confined);
+            foreach (string folder in _deletedFolders)
+            {
+                try
+                {
+                    if (confined != null)
+                        ConfinedFiles.CreateDirectory(AgentScope.Folder(confined), folder);
+                    else if (project != null && AgentScope.Folder(project).Allows(folder))
+                        Directory.CreateDirectory(folder);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Its files are back or reported; an empty folder is not worth a message.
+                }
+            }
             SaveManifest();
-            return new AgentUndoResult(restored, removed, skipped, System.IO.Path.Combine(Root, "undone"));
+            return new AgentUndoResult(restored, removed, skipped, System.IO.Path.Combine(Root, "undone"), Notes);
         }
 
         /// <summary>
@@ -526,7 +712,7 @@ namespace Malx_AI.Agent
             }
         }
 
-        private void RemoveCreatedFoldersIfEmpty()
+        private void RemoveCreatedFoldersIfEmpty(string? root)
         {
             List<string> folders;
             lock (_gate)
@@ -536,7 +722,9 @@ namespace Malx_AI.Agent
             {
                 try
                 {
-                    if (Directory.Exists(folder)
+                    if (root != null)
+                        ConfinedFiles.RemoveEmptyFolders(AgentScope.Folder(root), folder);
+                    else if (Directory.Exists(folder)
                         && !Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any())
                     {
                         Directory.Delete(folder, recursive: true);
@@ -556,16 +744,17 @@ namespace Malx_AI.Agent
                 return info.Exists;
             if (!info.Exists || info.Length != entry.SealedLength)
                 return true;
-            if (info.LastWriteTimeUtc == entry.SealedWriteTimeUtc)
-                return false;
-            // A later run that was undone first puts the same bytes back with a new timestamp;
-            // the content decides (rewinding several runs undoes them newest first).
-            return entry.SealedHash == null || !string.Equals(HashFile(entry.Path), entry.SealedHash, StringComparison.Ordinal);
+            // The content decides. A later run that was undone first puts the same bytes back with a new time (rewinding
+            // several runs undoes them newest first), and a copy that keeps the times brings other bytes with the same one.
+            if (entry.SealedHash == null)
+                return info.LastWriteTimeUtc != entry.SealedWriteTimeUtc;
+            return !string.Equals(HashFile(entry.Path), entry.SealedHash, StringComparison.Ordinal);
         }
 
         /// <summary>Moves the run's version of a file into <c>undone\</c> instead of deleting it.</summary>
-        private void MoveAside(string path)
+        private void MoveAside(Entry entry)
         {
+            string path = entry.Path;
             if (!File.Exists(path))
                 return;
 
@@ -573,7 +762,14 @@ namespace Malx_AI.Agent
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
             if (File.Exists(target))
                 File.Delete(target);
-            File.Move(path, target);
+            if (entry.Root == null)
+                File.Move(path, target);
+            else
+            {
+                AgentScope scope = AgentScope.Folder(entry.Root);
+                File.WriteAllBytes(target, ConfinedFiles.ReadAllBytes(scope, path));
+                ConfinedFiles.Delete(scope, path);
+            }
         }
     }
 
@@ -581,5 +777,6 @@ namespace Malx_AI.Agent
         IReadOnlyList<string> Restored,
         IReadOnlyList<string> Removed,
         IReadOnlyList<string> Skipped,
-        string UndoneFolder);
+        string UndoneFolder,
+        IReadOnlyList<string>? NotCovered = null);
 }

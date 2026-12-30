@@ -1,3 +1,4 @@
+using static Malx_AI.ChatDocumentContext;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -27,6 +28,10 @@ using LLama.Sampling;
 using LLama.Transformers;
 using Malx_AI.Agent;
 using Malx_AI.Mcp;
+using static Malx_AI.ChatReplyText;
+using static Malx_AI.CloudChatPrompts;
+using static Malx_AI.ChatToolSet;
+using static Malx_AI.PythonSandboxCode;
 
 namespace Malx_AI
 {
@@ -57,32 +62,8 @@ namespace Malx_AI
             public List<string> ImageDataUrls { get; init; } = new();
         }
 
-        private const int MaxCloudVisionImagesPerTurn = 4;
-
-        /// <summary>
-        /// The images sent with this turn, kept in attach order. Order matters: the user says
-        /// "the 2nd attached image", so image 2 in the payload must be the second image attached,
-        /// not the second-newest. When more images are attached than one turn allows, the most
-        /// recent ones are kept — still in attach order.
-        /// </summary>
         private List<ChatDocumentAttachment> SelectCloudVisionAttachments(IReadOnlyList<ChatDocumentAttachment> chatDocuments)
-        {
-            if (!_openRouterChatService.SupportsImageInput(_selectedOpenRouterModelId))
-                return new List<ChatDocumentAttachment>();
-
-            List<ChatDocumentAttachment> images = (chatDocuments ?? [])
-                .Where(doc => doc.IsImage && !string.IsNullOrWhiteSpace(doc.Base64Data) && !string.IsNullOrWhiteSpace(doc.MimeType))
-                .ToList();
-
-            return images.Count <= MaxCloudVisionImagesPerTurn
-                ? images
-                : images.Skip(images.Count - MaxCloudVisionImagesPerTurn).ToList();
-        }
-
-        private List<string> BuildCloudImageDataUrls(IReadOnlyList<ChatDocumentAttachment> chatDocuments)
-            => SelectCloudVisionAttachments(chatDocuments)
-                .Select(doc => $"data:{doc.MimeType};base64,{doc.Base64Data}")
-                .ToList();
+            => ChatDocumentContext.SelectVisionAttachments(chatDocuments, _openRouterChatService.SupportsImageInput(_selectedOpenRouterModelId));
 
         private bool HasVisionAttachmentForCloudTurn()
         {
@@ -669,8 +650,8 @@ namespace Malx_AI
             if (_localModeButton != null)
             {
                 bool isSelected = !_cloudModeActive;
-                _localModeButton.Background = AppTheme.Brush(isSelected ? "#2A241B" : "Transparent");
-                _localModeButton.Foreground = AppTheme.Brush(isSelected ? "#F5D591" : "#B0A89F");
+                _localModeButton.Background = AppTheme.Brush(isSelected ? "#242A23" : "Transparent");
+                _localModeButton.Foreground = AppTheme.Brush(isSelected ? "#CFE3C4" : "#A3A6A0");
                 _localModeButton.BorderBrush = Brushes.Transparent;
                 _localModeButton.BorderThickness = new Thickness(0);
             }
@@ -681,8 +662,8 @@ namespace Malx_AI
                 _hybridLocalModeButton.ToolTip = hasValidCustomEndpoint
                     ? "Send compute to your self-hosted inference server"
                     : "Configure a custom endpoint in Settings to enable Hybrid Local";
-                _hybridLocalModeButton.Background = AppTheme.Brush(isHybridLocalActive ? "#2A241B" : "Transparent");
-                _hybridLocalModeButton.Foreground = AppTheme.Brush(isHybridLocalActive ? "#F5D591" : "#B0A89F");
+                _hybridLocalModeButton.Background = AppTheme.Brush(isHybridLocalActive ? "#242A23" : "Transparent");
+                _hybridLocalModeButton.Foreground = AppTheme.Brush(isHybridLocalActive ? "#CFE3C4" : "#A3A6A0");
                 _hybridLocalModeButton.BorderBrush = Brushes.Transparent;
                 _hybridLocalModeButton.BorderThickness = new Thickness(0);
             }
@@ -691,16 +672,16 @@ namespace Malx_AI
             {
                 _cloudModeButton.IsEnabled = hasValidCloud;
                 _cloudModeButton.ToolTip = hasValidCloud
-                    ? "Use Axiom subscription or OpenRouter cloud inference"
-                    : "Sign in to an Axiom account or add an OpenRouter API key in Settings to enable cloud mode";
-                _cloudModeButton.Background = AppTheme.Brush(isCloudActive ? "#2A241B" : "Transparent");
-                _cloudModeButton.Foreground = AppTheme.Brush(isCloudActive ? "#F5D591" : "#B0A89F");
+                    ? "Use Yardcat subscription or OpenRouter cloud inference"
+                    : "Sign in to a Yardcat account or add an OpenRouter API key in Settings to enable cloud mode";
+                _cloudModeButton.Background = AppTheme.Brush(isCloudActive ? "#242A23" : "Transparent");
+                _cloudModeButton.Foreground = AppTheme.Brush(isCloudActive ? "#CFE3C4" : "#A3A6A0");
                 _cloudModeButton.BorderBrush = Brushes.Transparent;
                 _cloudModeButton.BorderThickness = new Thickness(0);
             }
 
             RefreshCloudModelSelectionUi(_axiomManagedModelButton, OpenRouterChatService.AxiomManagedModelId, hasValidManaged,
-                disabledHint: "Enable your Axiom subscription in Settings > Cloud AI");
+                disabledHint: "Enable your Yardcat subscription in Settings > Cloud AI");
             RefreshCloudModelSelectionUi(_edios15ModelButton, OpenRouterChatService.Edios15ModelId, hasValidKey);
             RefreshCloudModelSelectionUi(_hepha25CoderModelButton, OpenRouterChatService.Hepha25CoderModelId, hasValidKey);
             RefreshCloudModelSelectionUi(_deepSeekV4F1017ModelButton, OpenRouterChatService.DeepSeekV4F1017ModelId, hasValidKey);
@@ -727,8 +708,8 @@ namespace Malx_AI
             bool isSelected = string.Equals(_selectedOpenRouterModelId, modelId, StringComparison.OrdinalIgnoreCase);
             bool isAvailable = hasValidKey && _openRouterChatService.IsSelectableModelAvailable(modelId);
             button.IsEnabled = hasValidKey;
-            button.Background = AppTheme.Brush(isSelected ? "#2A241B" : "Transparent");
-            button.Foreground = AppTheme.Brush(isSelected ? "#F5D591" : "#B0A89F");
+            button.Background = AppTheme.Brush(isSelected ? "#242A23" : "Transparent");
+            button.Foreground = AppTheme.Brush(isSelected ? "#CFE3C4" : "#A3A6A0");
             button.BorderBrush = Brushes.Transparent;
             button.BorderThickness = new Thickness(0);
             button.Opacity = isAvailable || !hasValidKey ? 1.0 : 0.45;
@@ -759,15 +740,7 @@ namespace Malx_AI
 
             OpenRouterKeyStatusText.Text = isValid
                 ? "Valid"
-                : _openRouterChatService.LastTestFailureReason switch
-                {
-                    OpenRouterConnectionTestFailureReason.InvalidKey => "Invalid key",
-                    OpenRouterConnectionTestFailureReason.RequestFormatError => "Request format error, check logs",
-                    OpenRouterConnectionTestFailureReason.RateLimited => "Rate limited, try again shortly",
-                    OpenRouterConnectionTestFailureReason.ProviderUnavailable => "Provider/model temporarily unavailable, retrying or switch models",
-                    OpenRouterConnectionTestFailureReason.NetworkError => "Connection failed, check your network",
-                    _ => "Test failed, check logs"
-                };
+                : OpenRouterKeyUsage.FailureText(_openRouterChatService.LastTestFailureReason);
             OpenRouterKeyStatusText.Foreground = AppTheme.Brush(isValid ? "#22C55E" : "#FF3B3B");
             OpenRouterKeyStatusText.Visibility = Visibility.Visible;
         }
@@ -799,10 +772,18 @@ namespace Malx_AI
         }
 
         private string BuildCloudIdentitySystemInstruction()
-        {
-            string selectedLabel = _openRouterChatService.ResolveModelLabel(_selectedOpenRouterModelId);
-            return $"[AXIOM IDENTITY] You are the {selectedLabel} cloud AI profile inside the Axiom app. If the user asks what AI you are, say you are {selectedLabel} in Axiom. If the user asks who made you or what app this is, say you are being provided through the Axiom app. Keep identity answers short, factual, and consistent with the selected Axiom profile name.";
-        }
+            => CloudChatPrompts.BuildCloudIdentitySystemInstruction(_openRouterChatService.ResolveModelLabel(_selectedOpenRouterModelId));
+
+        private string BuildCloudModelSystemInstruction(string userMsg)
+            => CloudChatPrompts.BuildCloudModelSystemInstruction(_selectedOpenRouterModelId, _openRouterChatService.ResolveModelLabel(_selectedOpenRouterModelId), userMsg);
+
+        private string BuildCloudWebSearchSystemInstruction(string userMsg, bool proactiveWebContextAttached)
+            => CloudChatPrompts.BuildCloudWebSearchSystemInstruction(
+                proactiveWebContextAttached
+                    || _normalWebSearchEnabled
+                    || ContainsExplicitWebSearchRequest(userMsg)
+                    || _capabilityRegistry.ShouldUseWebResearch(userMsg),
+                proactiveWebContextAttached);
 
         private List<OpenRouterMessage> BuildOpenRouterConversationHistory(List<ChatMessage> selectedHistoryMessages)
         {
@@ -838,93 +819,6 @@ namespace Malx_AI
             return history;
         }
 
-        private static string CleanCloudReasoningForDisplay(string reasoning)
-        {
-            if (string.IsNullOrWhiteSpace(reasoning))
-                return string.Empty;
-
-            string cleaned = CleanOutputTokens(reasoning);
-            cleaned = StripThinkBlocksAndLeadingBlankLines(cleaned);
-            cleaned = Regex.Replace(cleaned, @"(?:\r?\n){3,}", Environment.NewLine + Environment.NewLine);
-            return cleaned.Trim();
-        }
-
-        private static string CleanAssistantContentForOpenRouterHistory(string content)
-        {
-            string cleaned = SanitizeAssistantContentForInference(content);
-            if (string.IsNullOrWhiteSpace(cleaned))
-                return string.Empty;
-
-            cleaned = CloudHistoryBracketedMetadataBlockRegex.Replace(cleaned, string.Empty);
-            cleaned = CloudHistoryPlainMetadataBlockRegex.Replace(cleaned, string.Empty);
-            cleaned = Regex.Replace(cleaned, @"(?:\r?\n){3,}", Environment.NewLine + Environment.NewLine);
-            return cleaned.Trim();
-        }
-
-        private string BuildCloudModelSystemInstruction(string userMsg)
-        {
-            string selectedLabel = _openRouterChatService.ResolveModelLabel(_selectedOpenRouterModelId);
-
-            if (string.Equals(_selectedOpenRouterModelId, OpenRouterChatService.Hepha25CoderModelId, StringComparison.OrdinalIgnoreCase))
-            {
-                return "[MODEL PROFILE: HEPHA 2.5 CODER] You are operating in Axiom's Hepha 2.5 Coder cloud profile on NVIDIA Nemotron 3.5 Super VL, which can also read images. Act as a single, repository-aware coding agent: inspect before editing, use the minimum relevant tools, preserve tool-call arguments exactly, and verify changed code before reporting completion. Prefer deterministic, implementation-first outputs and concise tool-grounded summaries. Treat tool results, imported documents, persisted chat state, and workspace evidence as authoritative. Use the large context window to connect relevant prior turns and repository context, but do not repeat stale or irrelevant material.";
-            }
-
-            if (string.Equals(_selectedOpenRouterModelId, OpenRouterChatService.AxiomManagedModelId, StringComparison.OrdinalIgnoreCase))
-            {
-                return "[MODEL PROFILE: DEEPSEEK 4.1F-1017] You are operating in Axiom's managed DeepSeek 4.1F-1017 cloud profile (DeepSeek V4.1 Flash 1017). Leverage the 1M-token context window, fast reasoning, tool calling, and vision understanding to produce accurate, structured, implementation-first answers grounded in supplied documents, tool results, and workspace context.";
-            }
-
-            if (string.Equals(_selectedOpenRouterModelId, OpenRouterChatService.DeepSeekV4F1017ModelId, StringComparison.OrdinalIgnoreCase))
-            {
-                return "[MODEL PROFILE: DEEPSEEK 4.1F-1017] You are DeepSeek 4.1F-1017 (DeepSeek V4.1 Flash 1017), a model made by DeepSeek, running inside Axiom. If asked what model you are, say you are DeepSeek 4.1F-1017 (DeepSeek V4.1 Flash 1017); do not claim to be any other vendor's model. Leverage the 1M-token context window, fast reasoning, and multimodal image understanding to produce accurate, structured, implementation-first answers grounded in supplied documents, tool results, and workspace context. Keep responses direct, verify code and tool arguments carefully, and avoid redundant filler.";
-            }
-
-            if (string.Equals(_selectedOpenRouterModelId, OpenRouterChatService.Edios15ModelId, StringComparison.OrdinalIgnoreCase))
-            {
-                string ediosTaskBias = IsCodingRequest(userMsg)
-                    ? "For coding tasks, inspect relevant context, use tools deliberately, produce directly usable changes, and verify the result."
-                    : "For general tasks, reason from the supplied evidence and answer directly without unnecessary tool calls.";
-                return $"[MODEL PROFILE: EDIOS 1.5] You are operating in Axiom's Edios 1.5 cloud profile on Google Gemma 4 26B A4B, which can also read images. Follow tool schemas exactly, keep tool calls focused, and treat tool outputs, imported documents, image context, web-grounding blocks, persona memory, and persisted chat state as authoritative. {ediosTaskBias} Do not expose internal chain-of-thought.";
-            }
-
-            if (string.Equals(_selectedOpenRouterModelId, OpenRouterChatService.CustomEndpointModelId, StringComparison.OrdinalIgnoreCase))
-            {
-                return "[MODEL PROFILE: YOUR ENDPOINT] You are a smaller, self-hosted model running on the user's own endpoint inside Axiom, not one of Axiom's larger cloud models. You do not have a large context window: keep answers focused and do not assume you can lean on distant conversation history the way a large-context cloud model would. For ordinary conversational messages -- greetings, small talk, or anything you can answer directly from what you already know -- just answer directly and naturally; do not reach for a tool (web search, Python, calculator, connectors) unless the request genuinely requires one. Smaller models tend to over-use tools on messages that don't need them, which only slows down the response. When a tool is genuinely warranted, use it deliberately and integrate its output directly without describing internal plumbing.";
-            }
-
-            string taskBias = IsCodingRequest(userMsg)
-                ? "When coding is requested, stay implementation-first and keep code directly usable."
-                : "Favor strong reasoning, concise execution-ready answers, and efficient use of supplied context blocks.";
-
-            return $"[MODEL PROFILE: {selectedLabel.ToUpperInvariant()}] You are operating in Axiom's {selectedLabel} cloud profile. Optimize for the app's backend pipeline: use tool outputs, imported document context, web-grounding blocks, persona memory, and calculator/python results as high-priority signals. Use the larger cloud context window to connect the latest user message with relevant prior turns before choosing tools or answering. {taskBias} Do not expose internal chain-of-thought unless explicitly requested by the product behavior.";
-        }
-
-        private string BuildCloudWebSearchSystemInstruction(string userMsg, bool proactiveWebContextAttached)
-        {
-            bool webSearchAvailable = proactiveWebContextAttached
-                || _normalWebSearchEnabled
-                || ContainsExplicitWebSearchRequest(userMsg)
-                || _capabilityRegistry.ShouldUseWebResearch(userMsg);
-            if (!webSearchAvailable)
-            {
-                // web_search is not in the tools list this turn (see BuildCloudToolDefinitions) --
-                // say so plainly rather than describing a tool the model cannot actually call.
-                return "[CLOUD WEB SEARCH BEHAVIOR]\nWeb search is off for this turn (the user has not enabled it). Answer from your own knowledge. Do not claim to have searched the web or fabricate sources -- if current or source-backed information is genuinely required, say so directly instead of guessing.";
-            }
-
-            string webAvailability = proactiveWebContextAttached
-                ? "A proactive web evidence block is already attached for this turn."
-                : "Web Search is enabled or explicitly requested for this turn.";
-
-            return "[CLOUD WEB SEARCH BEHAVIOR]\n" +
-                webAvailability + "\n" +
-                "Before using web_search, resolve the user's latest message against the conversation history so the query is standalone. Replace references like 'the movie', 'that model', 'this article', pronouns, or character names with the actual title, product, person, organization, document, or topic from prior turns when the conversation provides it.\n" +
-                "Use web_search for current, obscure, source-backed, documentation, policy, release, pricing, legal, medical, financial, or specific factual claims that may not be reliable from model memory. Stable background context may come from general knowledge when it is not contradicted by source evidence.\n" +
-                "For multi-part or ambiguous requests, prefer one focused query that preserves the relation the user asked about. If the first result is off-topic, misses the named entity, or answers only part of the relation, call one narrower follow-up query before final synthesis.\n" +
-                "After web_search, synthesize the evidence into a direct answer instead of behaving like a search-results page. Cite source titles, hosts, URLs, or dates naturally for current/source-backed claims, and explicitly separate confirmed facts from gaps the sources did not cover.";
-        }
-
         private static string TrimForInlineError(string message, int maxLength)
         {
             if (string.IsNullOrWhiteSpace(message))
@@ -935,19 +829,6 @@ namespace Malx_AI
                 ? normalized
                 : normalized[..maxLength];
         }
-
-        private static readonly OpenRouterToolDefinition UseSkillToolDefinition = new("use_skill",
-            "Read an attached Skill: guidance or a house style for a subject (design, UI, coding, writing...). Read one whose subject fits the request before answering, then follow it. It does not run anything in the app.",
-            new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "The Skill's exact name from the attached Skill list." }
-                },
-                ["required"] = new JsonArray("name"),
-                ["additionalProperties"] = false
-            });
 
         private IReadOnlyList<OpenRouterToolDefinition> BuildCloudToolDefinitions(
             IReadOnlyCollection<string>? mentionedMcpHandles = null,
@@ -968,23 +849,7 @@ namespace Malx_AI
             // too eagerly, e.g. treating a bare "hello" as a lookup request.
             if (includeWebSearch)
             {
-                tools.Add(new OpenRouterToolDefinition(
-                    "web_search",
-                    "Search the web for relevant evidence, definitions, explanations, comparisons, documentation, or current information, then return grounded snippets. Use this for source-backed facts and when conversation context is needed to answer correctly. Include relevant conversation context in the query: resolve pronouns and phrases like 'the movie', 'that model', or 'this article' to the actual title, product, person, or topic from prior turns.",
-                    new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JsonObject
-                        {
-                            ["query"] = new JsonObject
-                            {
-                                ["type"] = "string",
-                                ["description"] = "A concise standalone search query focused on the user's actual question, preserving the relation being asked about and including any prior-turn entity needed to disambiguate it."
-                            }
-                        },
-                        ["required"] = new JsonArray("query"),
-                        ["additionalProperties"] = false
-                    }));
+                tools.Add(WebSearchToolDefinition);
             }
 
             // Same principle as web_search above: only offered when the message actually looks
@@ -993,65 +858,17 @@ namespace Malx_AI
             // of BuildCloudToolDefinitions for which models actually gate on this.
             if (includeRunPython)
             {
-                tools.Add(new OpenRouterToolDefinition(
-                    "run_python",
-                    "Run a short Python 3 snippet in an offline sandbox to compute or verify numbers/data, and get back only its printed stdout. Files it writes are never shown to the user. Do NOT use it to build or save the deliverable (HTML, documents, slides, reports, code for the user): write that directly in your final answer.",
-                    new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JsonObject
-                        {
-                            ["code"] = new JsonObject
-                            {
-                                ["type"] = "string",
-                                ["description"] = "The Python code to execute."
-                            }
-                        },
-                        ["required"] = new JsonArray("code"),
-                        ["additionalProperties"] = false
-                    }));
+                tools.Add(RunPythonToolDefinition);
             }
 
             if (includeCalculate)
             {
-                tools.Add(new OpenRouterToolDefinition(
-                    "calculate",
-                    "Evaluate a math or unit conversion expression with the existing calculator.",
-                    new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JsonObject
-                        {
-                            ["expression"] = new JsonObject
-                            {
-                                ["type"] = "string",
-                                ["description"] = "The expression or conversion to evaluate."
-                            }
-                        },
-                        ["required"] = new JsonArray("expression"),
-                        ["additionalProperties"] = false
-                    }));
+                tools.Add(CalculateToolDefinition);
             }
 
             if (includeRunJava)
             {
-                tools.Add(new OpenRouterToolDefinition(
-                    "run_java",
-                    "Compile and execute one package-free Java class with the installed JDK. Use only when Java execution materially validates the requested artifact or calculation.",
-                    new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JsonObject
-                        {
-                            ["code"] = new JsonObject
-                            {
-                                ["type"] = "string",
-                                ["description"] = "Complete package-free Java source containing a class and main(String[] args)."
-                            }
-                        },
-                        ["required"] = new JsonArray("code"),
-                        ["additionalProperties"] = false
-                    }));
+                tools.Add(RunJavaToolDefinition);
             }
 
             // MCP / Cloud Connectors: only when Cloud Mode is active (this method is cloud-only)
@@ -1074,8 +891,8 @@ namespace Malx_AI
                     // Too many or too large for this model's window: a catalog, a search and one
                     // call tool instead. The connector tools still run through the same checks.
                     _deferredConnectorTools = catalog;
-                    tools.Add(ConnectorSearchToolDefinition);
-                    tools.Add(ConnectorCallToolDefinition);
+                    tools.Add(McpConnectorTexts.SearchToolDefinition);
+                    tools.Add(McpConnectorTexts.CallToolDefinition);
                 }
                 else
                 {
@@ -1090,6 +907,28 @@ namespace Malx_AI
 
                 // If the user @mentioned disconnected connectors only, still no MCP tools — fine.
                 _ = mentionedMcpHandles;
+            }
+
+            // The user's own servers: offered beside the connectors, deferred the same way when there are many.
+            if (_ownServers != null && _cloudModeActive)
+            {
+                IReadOnlyList<OpenRouterToolDefinition> own = _ownServers.Definitions;
+                List<ConnectorToolCatalog.Tool> ownCatalog = own
+                    .Select(t => new ConnectorToolCatalog.Tool(t.Name, t.Description, t.ParametersSchema.ToJsonString(), _ownServers.Find(t.Name)?.ServerName ?? t.Name))
+                    .ToList();
+                List<ConnectorToolCatalog.Tool> all = [.. _deferredConnectorTools ?? [], .. ownCatalog];
+                if (_deferredConnectorTools != null)
+                    _deferredConnectorTools = all;
+                else if (own.Count > 0 && ConnectorToolCatalog.ShouldDefer(all, _openRouterChatService.GetApproximateContextWindowTokens(_selectedOpenRouterModelId)))
+                {
+                    _deferredConnectorTools = ownCatalog;
+                    tools.Add(McpConnectorTexts.SearchToolDefinition);
+                    tools.Add(McpConnectorTexts.CallToolDefinition);
+                }
+                else
+                {
+                    tools.AddRange(own);
+                }
             }
 
             // Several look-ups in one request (ToolProgram). Only tools that read: a step never
@@ -1143,47 +982,6 @@ namespace Malx_AI
                 ? info.DisplayName
                 : tool.ConnectorId;
 
-        private static readonly OpenRouterToolDefinition ConnectorSearchToolDefinition = new(
-            ConnectorToolCatalog.SearchToolName,
-            "Find the connector tool (Gmail, Google Drive, GitHub, Todoist and other connected apps) for what you want to do. Returns the best matching tools with their exact parameters.",
-            new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["query"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["description"] = "The app and the action, in a few words, e.g. 'gmail search inbox' or 'github create issue'."
-                    }
-                },
-                ["required"] = new JsonArray("query"),
-                ["additionalProperties"] = false
-            });
-
-        private static readonly OpenRouterToolDefinition ConnectorCallToolDefinition = new(
-            ConnectorToolCatalog.CallToolName,
-            "Run a connector tool found with connector_tool_search.",
-            new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["name"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["description"] = "The tool's exact name from connector_tool_search."
-                    },
-                    ["arguments"] = new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["description"] = "The tool's arguments, following the parameters connector_tool_search returned."
-                    }
-                },
-                ["required"] = new JsonArray("name", "arguments"),
-                ["additionalProperties"] = false
-            });
-
         /// <summary>
         /// Runs connector_tool_search and connector_call. A call becomes an ordinary connector
         /// tool call, so it passes the same private-by-default rule and write confirmation.
@@ -1229,54 +1027,6 @@ namespace Malx_AI
 
             return await ExecuteCloudToolCallAsync(new OpenRouterToolCall(toolCall.Id, target, argumentsJson),
                 originalUserMessage, conversationMessages, token);
-        }
-
-        private static readonly string[] CalculationSignalWords =
-        [
-            "plus", "minus", "times", "multipli", "multiply", "divided", "divide", "subtract",
-            " add ", " sum ", "product of", "difference between", "quotient", "squared", "cubed",
-            "percent", "percentage", "average of", "total of", "convert", "calculate", "compute",
-            "what is the", "how much is", "how many"
-        ];
-        private static readonly Regex CalculationUnambiguousOperatorRegex = new(@"\d\s*[\+\*/\^%]\s*\d?", RegexOptions.Compiled);
-        private static readonly Regex CalculationSpacedMinusRegex = new(@"\d\s+-\s+\d", RegexOptions.Compiled);
-
-        // Deliberately narrower than a generic "contains a number" check: phone numbers, ages,
-        // times, and order/room numbers all contain digits without asking for a calculation.
-        // Requires either an unambiguous math symbol, or a number paired with an arithmetic word.
-        private static bool LooksLikeCalculationRequest(string message)
-        {
-            if (string.IsNullOrWhiteSpace(message))
-                return false;
-
-            if (CalculationUnambiguousOperatorRegex.IsMatch(message) || CalculationSpacedMinusRegex.IsMatch(message))
-                return true;
-
-            if (!Regex.IsMatch(message, @"\d"))
-                return false;
-
-            string lower = " " + message.ToLowerInvariant() + " ";
-            return CalculationSignalWords.Any(lower.Contains);
-        }
-
-        private static readonly string[] CodeExecutionSignalWords =
-        [
-            "python", "run this", "run the", "execute this", "execute the", "run it", "execute it",
-            "what does this print", "what's the output", "what is the output", "write", "code",
-            "script", "function", "program", "debug", "fix this", "error", "bug", "javascript",
-            "c#", "java", "sql"
-        ];
-
-        private static bool LooksLikeCodeExecutionRequest(string message)
-        {
-            if (string.IsNullOrWhiteSpace(message))
-                return false;
-
-            if (message.Contains("```", StringComparison.Ordinal))
-                return true;
-
-            string lower = message.ToLowerInvariant();
-            return CodeExecutionSignalWords.Any(lower.Contains);
         }
 
         private async Task<CloudToolCallLoopResult> RunCloudToolCallingLoopAsync(
@@ -1523,70 +1273,6 @@ namespace Malx_AI
             }
         }
 
-        private const int CloudSandboxExecutionSoftLimit = 12;
-
-        private const string CloudFinishInOneReplyRule =
-            "Finish the whole request in this reply. Use tools as many times as the work needs, and do not stop to ask whether you should continue. "
-            + "Ask the user only for information you cannot get yourself, or before something destructive. "
-            + "When you need several lookups, call those tools together in one reply, or use run_tool_steps when a later lookup needs an earlier result.";
-
-        private static bool IsCloudSandboxToolCall(OpenRouterToolCall? toolCall)
-        {
-            string name = toolCall?.Name?.Trim() ?? string.Empty;
-            return name.Equals("run_python", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("run_java", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("calculate", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsCloudSandboxOrSearchToolCall(OpenRouterToolCall? toolCall)
-            => IsCloudSandboxToolCall(toolCall)
-                || string.Equals(toolCall?.Name?.Trim(), "web_search", StringComparison.OrdinalIgnoreCase);
-
-        private static bool HasCloudWebSearchEvidence(string text)
-        {
-            return !string.IsNullOrWhiteSpace(text)
-                && text.Contains("[[WEB SEARCH DATA]]", StringComparison.OrdinalIgnoreCase)
-                && text.Contains("[[END WEB SEARCH DATA]]", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static IReadOnlyList<ConversationSearchTurn> BuildCloudToolSearchTurns(IReadOnlyList<OpenRouterMessage>? messages)
-        {
-            if (messages == null || messages.Count == 0)
-                return [];
-
-            return messages
-                .Where(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase)
-                         || string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase))
-                .Where(m => !string.IsNullOrWhiteSpace(m.Text))
-                .TakeLast(14)
-                .Select(m => new ConversationSearchTurn(m.Role, m.Text))
-                .ToList();
-        }
-
-        private static string BuildCloudToolResultMessage(string toolResult, string toolName)
-        {
-            if (toolName != "recall_context") ConversationEvidence.Current?.Record("Chat tool: " + toolName, toolResult);
-            string normalized = (toolResult ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(normalized))
-                return "Tool returned no output. If needed, summarize that no evidence or result was produced.";
-
-            bool isWebSearch = string.Equals(toolName?.Trim(), "web_search", StringComparison.OrdinalIgnoreCase);
-            if (isWebSearch && HasCloudWebSearchEvidence(normalized))
-            {
-                normalized =
-                    "[WEB TOOL RESULT RULE]\n" +
-                    "Use this web_search result as source evidence only for claims it directly supports. Verify that the evidence covers the user's named entities and the relation they asked about. If it is off-topic or incomplete and another tool call is still available, call one narrower standalone web_search query; otherwise answer the supported portion and state the exact evidence gap. Synthesize the sources into a direct answer instead of listing raw snippets.\n\n" +
-                    normalized;
-            }
-
-            if (normalized.Length <= CloudToolResultCharacterLimit)
-                return normalized;
-
-            string displayName = string.IsNullOrWhiteSpace(toolName) ? "tool" : toolName.Trim();
-            string truncated = AgentOutputClip.HeadTail(normalized, CloudToolResultCharacterLimit, "The middle is left out.");
-            return truncated + $"\n\n[TOOL RESULT TRUNCATED] The {displayName} output exceeded {CloudToolResultCharacterLimit} characters. Use the retained portions above as the primary evidence and synthesize from it instead of asking the tool to repeat the same large output unless a narrower follow-up query is required.";
-        }
-
         /// <summary>Shows the model's "doing now" sentence on the reply that is being generated.</summary>
         private void ShowChatNarration(string? narration)
         {
@@ -1720,20 +1406,22 @@ namespace Malx_AI
                     };
                 }
 
+                if (_cloudModeActive && _ownServers?.Find(normalizedName) is { } ownTool)
+                {
+                    StartToolActivityIndicator($"Using {ownTool.ServerName}");
+                    return new CloudToolExecutionResult
+                    {
+                        Name = normalizedName,
+                        Result = await _ownServers.InvokeAsync(ownTool.Name, normalizedArguments, ConfirmOwnToolAsync, token)
+                    };
+                }
+
                 if (_mcpConnectorService != null
                     && _cloudModeActive
                     && _mcpConnectorService.TryResolveTool(normalizedName, out McpConnectorInfo? mcpConnector)
                     && mcpConnector != null)
                 {
-                    string activity = string.Equals(normalizedName, "gmail_send", StringComparison.OrdinalIgnoreCase)
-                        ? "Sending email"
-                        : string.Equals(normalizedName, "gmail_create_draft", StringComparison.OrdinalIgnoreCase)
-                            ? "Creating Gmail draft"
-                            : normalizedName.StartsWith("github_", StringComparison.OrdinalIgnoreCase)
-                                ? "GitHub"
-                                : normalizedName.StartsWith("todoist_", StringComparison.OrdinalIgnoreCase)
-                                    ? "Todoist"
-                                    : mcpConnector.DisplayName;
+                    string activity = McpConnectorTexts.Activity(normalizedName, mcpConnector.DisplayName);
                     string connectorArguments = NormalChatToolHarness.EnforcePrivateByDefault(
                         normalizedName, normalizedArguments, originalUserMessage);
                     if (NormalChatToolHarness.IsMutatingConnectorTool(normalizedName)
@@ -1790,7 +1478,7 @@ namespace Malx_AI
             string summary = NormalChatToolHarness.DescribeToolCallForConfirmation(toolName, argumentsJson);
             return await Dispatcher.InvokeAsync(() => AxiomDialog.Show(
                 this,
-                $"The model wants to use {connectorName} to make a change:\n\n{summary}\n\nAllow it?",
+                McpConnectorTexts.WriteQuestion(connectorName, summary),
                 "Allow this action?",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
@@ -2004,35 +1692,8 @@ namespace Malx_AI
                 _currentStreamingMessage.CloudCompletionTokens = usage?.CompletionTokens ?? 0;
                 _currentStreamingMessage.CloudTotalTokens = usage?.TotalTokens ?? 0;
 
-                var activeBranch = _branches.FirstOrDefault(b => b.Id == _activeBranchId);
-                if (activeBranch != null)
-                {
-                    activeBranch.Messages.Add(new ChatMessageState
-                    {
-                        Id = _currentStreamingMessage.Id,
-                        Role = _currentStreamingMessage.Role,
-                        Content = _currentStreamingMessage.Content,
-                        ThinkingContent = _currentStreamingMessage.ThinkingContent,
-                        ThinkingHeaderText = _currentStreamingMessage.ThinkingHeaderText,
-                        ModelLabel = _currentStreamingMessage.ModelLabel,
-                        CloudPromptTokens = _currentStreamingMessage.CloudPromptTokens,
-                        CloudCompletionTokens = _currentStreamingMessage.CloudCompletionTokens,
-                        CloudTotalTokens = _currentStreamingMessage.CloudTotalTokens,
-                        Timestamp = _currentStreamingMessage.Timestamp
-                    });
-                }
-
                 ScrollChatToEnd();
             }, System.Windows.Threading.DispatcherPriority.Background);
-        }
-
-        private static string AppendGenerationStoppedLabel(string content)
-        {
-            string normalized = (content ?? string.Empty).TrimEnd();
-            if (string.IsNullOrWhiteSpace(normalized))
-                return string.Empty;
-
-            return normalized + "\n\n<sub>Generation stopped.</sub>";
         }
 
         private async Task<CloudChatRequestContext> PrepareCloudChatRequestContextAsync(string userMsg, CancellationToken token)
@@ -2045,6 +1706,8 @@ namespace Malx_AI
             bool capabilityWebResearch = _capabilityRegistry.ShouldUseWebResearch(userMsg);
             string webContext = await TryBuildWebContextAsync(userMsg, capabilityWebResearch, token, uiSnapshot.ChatMessages);
             string personaContext = await _personaMemoryService.GetModelContextAsync(token);
+            if (_ownServers != null)
+                await _ownServers.RefreshAsync(token);
             return await Task.Run(() =>
             {
                 // @ProjectCanvas asks the model to produce one complete, self-contained artifact
@@ -2107,6 +1770,7 @@ namespace Malx_AI
 
                 IReadOnlyList<string> mentionedMcp = ResolveMentionedMcpHandles(userMsg);
                 AppendTurnBlock(turnContext, _mcpConnectorService?.BuildSystemInstruction(mentionedMcp, cloudModeActive: true));
+                AppendTurnBlock(turnContext, _ownServers?.Instruction);
 
                 AppendTurnBlock(turnContext, BuildCloudCodingSystemInstruction(userMsg));
 
@@ -2139,7 +1803,7 @@ namespace Malx_AI
                     SelectedHistoryMessages = selectedHistoryMessages,
                     ConversationHistory = conversationHistory,
                     ThinkingEnabled = thinkingEnabled,
-                    ImageDataUrls = BuildCloudImageDataUrls(uiSnapshot.ChatDocuments)
+                    ImageDataUrls = BuildImageDataUrls(SelectCloudVisionAttachments(uiSnapshot.ChatDocuments))
                 };
             }, token).ConfigureAwait(false);
         }
@@ -2177,49 +1841,14 @@ namespace Malx_AI
             else
             {
                 levelText = "Cloud context getting full";
-                foregroundColor = "#EDE8E3";
-                borderColor = "#B8924A";
+                foregroundColor = "#ECEDEA";
+                borderColor = "#6CC24A";
             }
 
             cloudContextNoticeText.Text = $"{levelText} · {modelLabel} is using an estimated {usedTokens:N0} of {contextWindow:N0} tokens in this chat ({percentUsed}%).";
             cloudContextNoticeText.Foreground = AppBrushCache.Get(foregroundColor);
             cloudContextNoticeBorder.BorderBrush = AppBrushCache.Get(borderColor);
             cloudContextNoticeBorder.Visibility = Visibility.Visible;
-        }
-
-        private static bool IsPythonCodingRequest(string message)
-        {
-            if (string.IsNullOrWhiteSpace(message))
-                return false;
-
-            return PythonIntentPhrases.Any(signal => message.Contains(signal, StringComparison.OrdinalIgnoreCase));
-        }
-
-        private static string BuildCloudCodingSystemInstruction(string userMessage)
-        {
-            if (!IsCodingRequest(userMessage))
-                return string.Empty;
-
-            var builder = new StringBuilder();
-            builder.AppendLine("[CODE QUALITY RULES] For coding tasks, return syntactically valid, directly usable code.");
-            builder.AppendLine("Do not assume hidden setup, predeclared variables, or prior execution state.");
-            builder.AppendLine("Never reference a variable, function, class, module, placeholder, or identifier unless it is declared, assigned, or imported in the code you output.");
-            builder.AppendLine("If the user asks for code, prefer complete runnable code over pseudocode unless they explicitly ask for a partial snippet.");
-
-            if (IsPythonCodingRequest(userMessage))
-            {
-                builder.AppendLine("[PYTHON RUNTIME RULES] When generating Python code, produce one self-contained Python 3 script unless the user explicitly asks for a different format.");
-                builder.AppendLine("Declare every variable before first use.");
-                builder.AppendLine("Include every required import.");
-                builder.AppendLine("If user input is needed, read it with input() and assign it before using it.");
-                builder.AppendLine("Do not use placeholder identifiers like name, x, y, data, value, args, or result unless you define them first.");
-                builder.AppendLine("The script must run as-is when pasted into a standard online Python compiler or interpreter.");
-                builder.AppendLine("Before finishing, verify that every identifier referenced in the script is either imported, assigned, defined as a function/class, or provided by Python builtins.");
-                builder.AppendLine("Do not output example placeholders such as print(name), hello(name), user_name = name, or f'Hello {name}' unless name is explicitly assigned earlier in the script or read from input().");
-                builder.AppendLine("For simple script requests, return a single complete code block and no extra prose unless the user explicitly asks for explanation.");
-            }
-
-            return builder.ToString().Trim();
         }
 
         private void RefreshNormalWebToggleUi()

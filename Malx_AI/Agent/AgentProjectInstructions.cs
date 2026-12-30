@@ -27,9 +27,10 @@ namespace Malx_AI.Agent
                 string path = Path.Combine(scope.RootPath, name);
                 try
                 {
-                    if (!File.Exists(path) || new FileInfo(path).Length > 512 * 1024)
+                    if (!File.Exists(path) || new FileInfo(path).Length > 512 * 1024
+                        || !OperatingSystem.IsWindows() && !scope.Allows(path)) // a link out of the project
                         continue;
-                    string? block = Format(name, File.ReadAllText(path), tier);
+                    string? block = Format(name, ConfinedFiles.ReadAllText(scope, path), tier);
                     if (block != null)
                         return block;
                 }
