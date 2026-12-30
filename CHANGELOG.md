@@ -4,6 +4,13 @@
 
 Axiom is now Yardcat: the same app with a new name and look, on Windows, macOS and Linux.
 
+### License
+
+- **Yardcat is now under the MIT License**, from this version on (changed on 2026-12-30, after the release). The
+  license file inside the V1.19.0 downloads still says PolyForm Noncommercial; V1.19.0 is offered under MIT all the
+  same. The Yardcat name, logos and icons are not covered: see [BRANDING.md](BRANDING.md). Earlier versions keep the
+  license they were published under.
+
 ### Added
 
 - **Yardcat for macOS and Linux**, released together with the Windows version.
