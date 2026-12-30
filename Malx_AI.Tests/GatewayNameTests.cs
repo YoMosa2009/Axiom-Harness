@@ -50,5 +50,6 @@ public sealed class GatewayNameTests : IDisposable
     private sealed class NoMail : IAxiomSignInEmail
     {
         public Task SendCodeAsync(string email, string code, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SendSpotCodeAsync(string email, string code, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

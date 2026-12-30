@@ -9,7 +9,8 @@ namespace AxiomSubscriptionGateway;
 internal sealed record AccountGatewayOptions(
     string DatabasePath, string StripePriceId, string? WebhookSecret, string? PortalConfigurationId,
     Uri? PublicOrigin = null, long MonthlyAllowanceMicros = 5_250_000, int MaxActiveSubscribers = 0,
-    FreeTrialOptions? FreeTrial = null);
+    FreeTrialOptions? FreeTrial = null,
+    Func<string?, CancellationToken, Task<bool>>? BotCheck = null);
 
 internal static class AccountGateway
 {
@@ -18,6 +19,7 @@ internal static class AccountGateway
     internal const long WeeklyAllowanceMicros = 1_350_000;
     private const string RatePolicy = "account-entry";
     private const string DiagnosticsRatePolicy = "diagnostics";
+    private const string SpotRatePolicy = "trial-spots";
     internal const long MaxDiagnosticsBodyBytes = 256 * 1024;
     private static readonly object RequestIdentity = new();
 
@@ -60,6 +62,13 @@ internal static class AccountGateway
                 context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                }));
+            // Every visitor of the claim page arrives from the website's own proxy, which limits each of them;
+            // this is the ceiling for all together, apart from the sign-in limit.
+            config.AddPolicy(SpotRatePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
                 }));
             config.AddPolicy(DiagnosticsRatePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new FixedWindowRateLimiterOptions
@@ -140,6 +149,62 @@ internal static class AccountGateway
                 ? Results.Ok(new { stored })
                 : LocalGateway.Error("The diagnostics batch was not valid.", "invalid_request", 400);
         }).RequireRateLimiting(DiagnosticsRatePolicy);
+
+        if (trials.Options is { Enabled: true, Spots: > 0 } spotOptions)
+        {
+            app.MapGet("/v1/spots", (HttpContext context) =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                var board = trials.Spots();
+                return Results.Ok(new
+                {
+                    total = board.Total,
+                    left = Math.Max(0, board.Total - board.Taken),
+                    open = board.Open,
+                    closesAt = board.ClosesAt,
+                    creditDays = spotOptions.DurationDays
+                });
+            }).RequireRateLimiting(SpotRatePolicy);
+
+            app.MapPost("/v1/spots/request-code", async (SpotCodeRequest request, HttpContext context) =>
+            {
+                string? address = AxiomAccountStore.NormalizeEmail(request.Email);
+                if (address is null)
+                    return LocalGateway.Error("Enter a valid email address.", "invalid_email", 400);
+                if (options.BotCheck is { } check && !await check(request.BotToken, context.RequestAborted))
+                    return LocalGateway.Error("The bot check did not pass. Reload the page and try again.", "bot_check_failed", 403);
+
+                var issued = trials.IssueSpotCode(address);
+                if (issued.Status != SpotStatus.Ok)
+                    return SpotError(issued.Status);
+                if (issued.Code is not { } code)
+                    return Results.Accepted();
+
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                deadline.CancelAfter(TimeSpan.FromSeconds(15));
+                try
+                {
+                    await email.SendSpotCodeAsync(address, code, deadline.Token);
+                }
+                catch (Exception ex) when (ex is System.Net.Mail.SmtpException or OperationCanceledException or InvalidOperationException)
+                {
+                    trials.RevokeSpotCode(address);
+                    app.Logger.LogWarning("Trial spot email delivery could not be completed.");
+                    return LocalGateway.Error("Email delivery is temporarily unavailable. Try again shortly.", "email_unavailable", 503);
+                }
+
+                return Results.Accepted();
+            }).RequireRateLimiting(SpotRatePolicy);
+
+            app.MapPost("/v1/spots/claim", (SpotClaimRequest request) =>
+            {
+                var result = trials.ReserveSpot(AxiomAccountStore.NormalizeEmail(request.Email), request.Code);
+                if (result.Status != SpotStatus.Ok)
+                    return SpotError(result.Status);
+                app.Logger.LogInformation("Trial spot {Number} is taken.", result.Number);
+                return Results.Ok(new { spot = result.Number });
+            }).RequireRateLimiting(SpotRatePolicy);
+        }
 
         var secure = app.MapGroup("/v1").AddEndpointFilter(async (context, next) =>
         {
@@ -233,7 +298,7 @@ internal static class AccountGateway
                     endsAt = result.EndsAt,
                     balance = ledger.GetBalance()
                 }),
-                TrialClaimStatus.Disabled => LocalGateway.Error("Free trials are not available right now.", "trial_unavailable", 404),
+                TrialClaimStatus.Disabled or TrialClaimStatus.NoSpot => LocalGateway.Error("Free trials are not available right now.", "trial_unavailable", 404),
                 TrialClaimStatus.InvalidDevice => LocalGateway.Error("Update Yardcat to start a free trial.", "trial_invalid_request", 400),
                 TrialClaimStatus.AlreadyClaimed => LocalGateway.Error("This account already used its free trial.", "trial_already_used", 409),
                 TrialClaimStatus.EmailAlreadyClaimed => LocalGateway.Error("A free trial was already used with this email address.", "trial_email_used", 409),
@@ -367,10 +432,23 @@ internal static class AccountGateway
         return app;
     }
 
+    private static IResult SpotError(SpotStatus status) => status switch
+    {
+        SpotStatus.InvalidEmail => LocalGateway.Error("Enter a valid email address.", "invalid_email", 400),
+        SpotStatus.InvalidCode => LocalGateway.Error("That code is wrong or has expired.", "invalid_code", 401),
+        SpotStatus.Full => LocalGateway.Error("All the spots are taken.", "spots_full", 409),
+        SpotStatus.Closed => LocalGateway.Error("Claiming has closed.", "spots_closed", 409),
+        SpotStatus.AlreadyHadTrial => LocalGateway.Error("This email already had the free trial.", "trial_already_used", 409),
+        SpotStatus.Busy => LocalGateway.Error("Too many emails were sent. Try again tomorrow.", "spots_busy", 429),
+        _ => LocalGateway.Error("There are no spots to claim right now.", "spots_unavailable", 404)
+    };
+
     private static (AxiomAccount Account, string Token) Identity(HttpContext context)
         => ((AxiomAccount, string))context.Items[RequestIdentity]!;
 
     internal sealed record BeginSignIn(string? Email);
     internal sealed record FinishSignIn(string? Email, string? Code);
     internal sealed record RecoverSignIn(string? Email, string? Code, string? RecoveryKey);
+    internal sealed record SpotCodeRequest(string? Email, string? BotToken);
+    internal sealed record SpotClaimRequest(string? Email, string? Code);
 }

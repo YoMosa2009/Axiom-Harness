@@ -6,6 +6,7 @@ namespace AxiomSubscriptionGateway;
 internal interface IAxiomSignInEmail
 {
     Task SendCodeAsync(string email, string code, CancellationToken cancellationToken);
+    Task SendSpotCodeAsync(string email, string code, CancellationToken cancellationToken);
 }
 
 internal sealed class SmtpAxiomSignInEmail(
@@ -26,12 +27,24 @@ internal sealed class SmtpAxiomSignInEmail(
         return new SmtpAxiomSignInEmail(host, port, user, password, from);
     }
 
-    public async Task SendCodeAsync(string email, string code, CancellationToken cancellationToken)
+    public Task SendCodeAsync(string email, string code, CancellationToken cancellationToken)
+        => SendAsync(Message(from, email, code), cancellationToken);
+
+    public Task SendSpotCodeAsync(string email, string code, CancellationToken cancellationToken)
+        => SendAsync(SpotMessage(from, email, code), cancellationToken);
+
+    private async Task SendAsync(MailMessage message, CancellationToken cancellationToken)
     {
-        using var smtp = new SmtpClient(host, port) { EnableSsl = true, Credentials = new NetworkCredential(user, password) };
-        using MailMessage message = Message(from, email, code);
-        await smtp.SendMailAsync(message, cancellationToken);
+        using (message)
+        {
+            using var smtp = new SmtpClient(host, port) { EnableSsl = true, Credentials = new NetworkCredential(user, password) };
+            await smtp.SendMailAsync(message, cancellationToken);
+        }
     }
+
+    internal static MailMessage SpotMessage(string from, string email, string code) => new(from, email, "Your Yardcat free tokens code",
+        $"Enter this code on yardcat.app to claim your free tokens:\r\n\r\n{code}\r\n\r\n"
+        + "The code expires in 15 minutes. If you did not ask for it, you can ignore this email.");
 
     internal static MailMessage Message(string from, string email, string code) => new(from, email, "Your Yardcat sign-in code",
         $"Enter this code in Yardcat to create or recover access to your account:\r\n\r\n{code}\r\n\r\n"

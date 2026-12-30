@@ -1,6 +1,6 @@
 # Yardcat Privacy Policy
 
-*Last updated: 2026-12-28*
+*Last updated: 2026-12-29*
 
 Yardcat, formerly Axiom, is built local-first. Your conversations, files, settings, and third-party API keys stay on your computer unless you send a prompt to a cloud provider, use web search, or connect an integration or a server of your own.
 
@@ -23,6 +23,7 @@ If you sign in to **Yardcat Cloud** in Settings → Cloud AI:
 - **Payments:** Checkout and card details are processed directly by **Stripe** (`checkout.stripe.com` and `billing.stripe.com`). Yardcat never sees or stores your full card number; we store only the Stripe customer identifier, active subscription period timestamps, billing status, and aggregated micro-USD usage totals per request/window.
 - **Prompts & Attachments in Cloud Mode:** Prompts, attached images, and enabled tool payloads sent through Yardcat Cloud are forwarded to the configured upstream inference provider (DigitalOcean via OpenRouter or configured upstream endpoint) solely to generate your response and settle exact request cost. **Prompts and responses are not stored in the subscription account database.**
 - **Free trial:** If you start the free trial, the gateway stores one-way hashes of your email address (with "+tag" aliases folded) and of a one-way hash of your computer's machine ID, so each person and computer gets one trial. The raw machine ID never leaves your computer, and neither hash can be turned back into it.
+- **Claiming a trial spot on yardcat.app:** The page sends the email address you type to the gateway, which mails you a code and keeps one-way hashes of the address and code. The hash of the address is kept with your spot; codes expire after 15 minutes.
 - **Backups:** Account and ledger databases are backed up periodically for disaster recovery with temporary email codes, session tokens, and checkout locks scrubbed from snapshots.
 
 ## 4. Bring-Your-Own-Key (OpenRouter), Hybrid Local, and Connectors

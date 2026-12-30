@@ -9,13 +9,16 @@ namespace AxiomSubscriptionGateway;
 /// <summary>
 /// One-time free Axiom Cloud credit for a verified account. The upstream key stays on the gateway:
 /// trial requests go through the same metered /v1/chat/completions path as paid ones, debiting a
-/// small "trial-" allowance period. Off unless AXIOM_TRIAL_MICROS is set.
+/// small "trial-" allowance period. Off unless AXIOM_TRIAL_MICROS is set. With AXIOM_TRIAL_SPOTS it
+/// is only for the mailboxes that claimed one of those spots (TrialSpots.cs).
 /// </summary>
 internal sealed record FreeTrialOptions(
     long AllowanceMicros,
     int DurationDays = FreeTrialOptions.DefaultDurationDays,
     int MaxGrantsPerDay = FreeTrialOptions.DefaultMaxGrantsPerDay,
-    long TotalBudgetMicros = 0)
+    long TotalBudgetMicros = 0,
+    int Spots = 0,
+    DateTimeOffset? SpotsCloseAt = null)
 {
     internal const int DefaultDurationDays = 30;
     internal const int DefaultMaxGrantsPerDay = 25;
@@ -29,9 +32,12 @@ internal sealed record FreeTrialOptions(
         => Parse(Environment.GetEnvironmentVariable("AXIOM_TRIAL_MICROS"),
             Environment.GetEnvironmentVariable("AXIOM_TRIAL_DAYS"),
             Environment.GetEnvironmentVariable("AXIOM_TRIAL_MAX_PER_DAY"),
-            Environment.GetEnvironmentVariable("AXIOM_TRIAL_TOTAL_BUDGET_MICROS"));
+            Environment.GetEnvironmentVariable("AXIOM_TRIAL_TOTAL_BUDGET_MICROS"),
+            Environment.GetEnvironmentVariable("AXIOM_TRIAL_SPOTS"),
+            Environment.GetEnvironmentVariable("AXIOM_TRIAL_SPOTS_CLOSE"));
 
-    internal static FreeTrialOptions Parse(string? micros, string? days, string? perDay, string? totalBudget)
+    internal static FreeTrialOptions Parse(string? micros, string? days, string? perDay, string? totalBudget,
+        string? spots = null, string? spotsClose = null)
     {
         if (!long.TryParse(micros, NumberStyles.None, CultureInfo.InvariantCulture, out long allowance) || allowance <= 0)
             return Disabled;
@@ -44,7 +50,15 @@ internal sealed record FreeTrialOptions(
             ? p : DefaultMaxGrantsPerDay;
         long budget = long.TryParse(totalBudget, NumberStyles.None, CultureInfo.InvariantCulture, out long b) && b > 0
             ? b : 0;
-        return new FreeTrialOptions(allowance, duration, maxPerDay, budget);
+        if (string.IsNullOrWhiteSpace(spots))
+            return new FreeTrialOptions(allowance, duration, maxPerDay, budget);
+
+        // A mistake here must stop the server: falling back would reopen the trial to everyone.
+        if (!int.TryParse(spots, NumberStyles.None, CultureInfo.InvariantCulture, out int spotCount) || spotCount is <= 0 or > 100)
+            throw new InvalidOperationException("AXIOM_TRIAL_SPOTS must be a number from 1 to 100.");
+        if (!DateTimeOffset.TryParse(spotsClose, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var close))
+            throw new InvalidOperationException("Set AXIOM_TRIAL_SPOTS_CLOSE to the closing time, for example 2027-01-08T08:00:00Z.");
+        return new FreeTrialOptions(allowance, duration, maxPerDay, budget, spotCount, close);
     }
 }
 
@@ -58,7 +72,8 @@ internal enum TrialClaimStatus
     DeviceAlreadyClaimed,
     NotNeeded,
     DailyLimitReached,
-    BudgetExhausted
+    BudgetExhausted,
+    NoSpot
 }
 
 internal sealed record TrialClaimResult(TrialClaimStatus Status, long AllowanceMicros = 0, DateTimeOffset? EndsAt = null);
@@ -66,7 +81,7 @@ internal sealed record TrialClaimResult(TrialClaimStatus Status, long AllowanceM
 internal sealed record TrialState(bool Offered, bool Eligible, bool Claimed, bool Active, long AllowanceMicros,
     DateTimeOffset? EndsAt);
 
-internal sealed class FreeTrialStore
+internal sealed partial class FreeTrialStore
 {
     private readonly string _connectionString;
     private readonly FreeTrialOptions _options;
@@ -94,7 +109,7 @@ internal sealed class FreeTrialStore
                 claimed_at INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS trial_claim_time ON trial_claim (claimed_at);
-            """;
+            """ + "\n" + SpotSchema;
         command.ExecuteNonQuery();
     }
 
@@ -151,7 +166,8 @@ internal sealed class FreeTrialStore
                 ends is long end ? DateTimeOffset.FromUnixTimeSeconds(end) : null);
         }
 
-        bool eligible = _options.Enabled && !ledger.HasPaidPeriod();
+        reader.Close();
+        bool eligible = _options.Enabled && !ledger.HasPaidPeriod() && (!SpotsOn || HasSpot(account.Email));
         return new TrialState(_options.Enabled, eligible, false, false, _options.AllowanceMicros, null);
     }
 
@@ -184,10 +200,13 @@ internal sealed class FreeTrialStore
             return new TrialClaimResult(TrialClaimStatus.EmailAlreadyClaimed);
         if (Scalar(connection, transaction, "SELECT COUNT(*) FROM trial_claim WHERE device_key = $v", deviceHash) > 0)
             return new TrialClaimResult(TrialClaimStatus.DeviceAlreadyClaimed);
-        if (Scalar(connection, transaction, "SELECT COUNT(*) FROM trial_claim WHERE claimed_at > $v", now - 86_400)
+        // With spots, the spot count is the limit; the daily and total caps are for the open trial.
+        if (SpotsOn && SpotNumber(connection, transaction, emailKey) == 0)
+            return new TrialClaimResult(TrialClaimStatus.NoSpot);
+        if (!SpotsOn && Scalar(connection, transaction, "SELECT COUNT(*) FROM trial_claim WHERE claimed_at > $v", now - 86_400)
             >= _options.MaxGrantsPerDay)
             return new TrialClaimResult(TrialClaimStatus.DailyLimitReached);
-        if (_options.TotalBudgetMicros > 0
+        if (!SpotsOn && _options.TotalBudgetMicros > 0
             && Scalar(connection, transaction, "SELECT COALESCE(SUM(allowance), 0) FROM trial_claim WHERE claimed_at >= $v", 0L)
                 + _options.AllowanceMicros > _options.TotalBudgetMicros)
             return new TrialClaimResult(TrialClaimStatus.BudgetExhausted);
@@ -215,6 +234,14 @@ internal sealed class FreeTrialStore
         return new TrialClaimResult(TrialClaimStatus.Granted, _options.AllowanceMicros, DateTimeOffset.FromUnixTimeSeconds(ends));
     }
 
+    private bool HasSpot(string email)
+    {
+        if (CanonicalEmail(email) is not { } canonical)
+            return false;
+        using var connection = Open();
+        return SpotNumber(connection, null, Key("email", canonical)) > 0; // a read: no write lock
+    }
+
     public (int Claims, long GrantedMicros) Totals()
     {
         using var connection = Open();
@@ -225,7 +252,7 @@ internal sealed class FreeTrialStore
         return (reader.GetInt32(0), reader.GetInt64(1));
     }
 
-    private static long Scalar(SqliteConnection connection, SqliteTransaction transaction, string sql, object value)
+    private static long Scalar(SqliteConnection connection, SqliteTransaction? transaction, string sql, object value)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;

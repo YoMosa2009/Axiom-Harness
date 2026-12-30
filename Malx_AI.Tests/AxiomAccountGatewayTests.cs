@@ -493,6 +493,12 @@ public sealed partial class AxiomAccountGatewayTests : IDisposable
     private sealed class MailFixture : IAxiomSignInEmail
     {
         public ConcurrentDictionary<string, string> Codes { get; } = new();
+        public ConcurrentDictionary<string, string> SpotCodes { get; } = new();
+        public Task SendSpotCodeAsync(string email, string code, CancellationToken cancellationToken)
+        {
+            SpotCodes[email] = code;
+            return Task.CompletedTask;
+        }
         public Task SendCodeAsync(string email, string code, CancellationToken cancellationToken)
         {
             Codes[email] = code;

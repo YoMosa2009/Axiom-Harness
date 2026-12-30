@@ -580,6 +580,8 @@ public sealed class SubscriptionProductionReadinessTests : IDisposable
             return Task.CompletedTask;
         }
 
+        public Task SendSpotCodeAsync(string email, string code, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public string? LastCodeFor(string email) => _codes.TryGetValue(email, out string? code) ? code : null;
     }
 
