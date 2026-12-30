@@ -302,22 +302,44 @@ public sealed class WindowsBoxTests
     public async Task AProjectCommandEndsWhenTheAppItRunsForEnds()
     {
         NeedsWindows();
-        using Process app = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true })!;
-        var start = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"'up'; cmd /c 'ping -n 7 127.0.0.1 > nul & echo x > late.txt'\"")
-            { WorkingDirectory = _project, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         Assert.True(OperatingSystem.IsWindows());
-        using PosixRun run = WindowsBox.ForProject(start, _scope, null, out string? why)!;
-        Assert.Null(why);
-        run.StartInfo.Arguments = run.StartInfo.Arguments.Replace("project " + Environment.ProcessId, "project " + app.Id);
-        Assert.Contains("project " + app.Id, run.StartInfo.Arguments);
-        using Process command = Process.Start(run.StartInfo)!;
-        Assert.Equal("up", await command.StandardOutput.ReadLineAsync());
+        // Each command keeps starting programs, so the app also ends while one is only just starting. A program holds its file open while it runs.
+        await Task.WhenAll(Enumerable.Range(1, 4).Select(async i =>
+        {
+            using Process app = Process.Start(new ProcessStartInfo("ping.exe", "-n 120 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true })!;
+            var start = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"'up'; foreach ($n in 1..12) { "
+                + $"$s = New-Object Diagnostics.ProcessStartInfo 'cmd.exe', ('/c ping -n 90 127.0.0.1 > held{i}-' + $n + '.txt'); "
+                + "$s.UseShellExecute = $false; [void][Diagnostics.Process]::Start($s) }; Start-Sleep 90\"")
+                { WorkingDirectory = _project, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            using PosixRun run = WindowsBox.ForProject(start, _scope, null, out string? why)!;
+            Assert.Null(why);
+            run.StartInfo.Arguments = run.StartInfo.Arguments.Replace("project " + Environment.ProcessId, "project " + app.Id);
+            Assert.Contains("project " + app.Id, run.StartInfo.Arguments);
+            using Process command = Process.Start(run.StartInfo)!;
+            Assert.Equal("up", await command.StandardOutput.ReadLineAsync());
+            string held = Path.Combine(_project, $"held{i}-{i * 2}.txt");
+            for (int waited = 0; waited < 4000 && !File.Exists(held); waited++)
+                await Task.Delay(5);
+            Assert.True(File.Exists(held));
 
-        app.Kill();
+            app.Kill();
 
-        await command.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromSeconds(5)).Token);
-        await Task.Delay(8000);
-        Assert.False(File.Exists(Path.Combine(_project, "late.txt")));
+            await command.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token);
+        }));
+        string[] files = Directory.GetFiles(_project, "held*.txt");
+        string running = "?";
+        for (int waited = 0; waited < 10 && running != ""; waited++)
+        {
+            await Task.Delay(500);
+            running = string.Join(" ", files.Where(IsOpen).Select(Path.GetFileName));
+        }
+        Assert.Equal("", running);
+
+        static bool IsOpen(string file)
+        {
+            try { using FileStream alone = new(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
+            catch (IOException) { return true; }
+        }
     }
 
     private const string Git = "C:\\Program Files\\Git", Commit = "git -c user.email=t@example.invalid -c user.name=t commit --allow-empty -m locked";
