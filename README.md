@@ -10,11 +10,13 @@
 ![Release](https://img.shields.io/badge/release-V1.19.0-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Mac%20%7C%20Linux-blue)
 ![.NET](https://img.shields.io/badge/.NET-10-purple)
-![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-### [⬇ Download Yardcat](https://github.com/YoMosa2009/Axiom-Harness/releases/latest)
+### [⬇ Download Yardcat](https://github.com/YoMosa2009/Yardcat/releases/latest)
 
-Formerly Axiom · Free with local models or your own key · Source available (PolyForm Noncommercial) · Windows 10/11, macOS 14 or later, Linux
+Formerly Axiom · Free with local models or your own key · Open source (MIT) · Windows 10/11, macOS 14 or later, Linux
+
+The installers are not code-signed, so Windows and macOS may show a warning the first time. It is expected: see [what to click](#getting-started) and [how to check your download](#signing-and-checking-your-download).
 
 [Getting started](#getting-started) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Feedback](#feedback)
 
@@ -134,7 +136,7 @@ network** on all three systems.
 ## Getting started
 
 Download the file for your computer from the
-[latest release](https://github.com/YoMosa2009/Axiom-Harness/releases/latest):
+[latest release](https://github.com/YoMosa2009/Yardcat/releases/latest):
 
 | Your computer | File |
 |---|---|
@@ -216,7 +218,7 @@ verified; it is not a virus scan result.
 
 - GitHub builds and packages each release from the public source with the
   [Release workflow](.github/workflows/release.yml). Logs are on the
-  [Actions](https://github.com/YoMosa2009/Axiom-Harness/actions) page.
+  [Actions](https://github.com/YoMosa2009/Yardcat/actions) page.
 - The release page shows a SHA-256 digest for each file. `Get-FileHash` in PowerShell,
   `shasum -a 256` on a Mac or `sha256sum` on Linux should print the same value.
 - Installing needs no admin rights.
@@ -229,7 +231,7 @@ verified; it is not a virus scan result.
 
 - **In the app:** Settings › General › **Send feedback** (adds your app version and recent error
   lines; never your chats, files or keys).
-- **On GitHub:** [open an issue](https://github.com/YoMosa2009/Axiom-Harness/issues/new/choose). Issues are
+- **On GitHub:** [open an issue](https://github.com/YoMosa2009/Yardcat/issues/new/choose). Issues are
   public, so leave out keys and personal files.
 - **By email:** malxshrouds@gmail.com
 
@@ -241,12 +243,32 @@ merged. See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems private
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): use, study, change and share Yardcat for any noncommercial
-purpose, keeping the license and copyright notice. Releases before V1.11.0 were published under
-CC BY-NC-ND 4.0. The author ([YoMosa2009](https://github.com/YoMosa2009)) keeps the right to
-distribute official builds commercially and to run paid hosted services such as Yardcat Cloud.
-Third-party commercial use needs written permission; see
-[CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions).
+[MIT License](LICENSE), from V1.19.0 on: use, study, change and share Yardcat's source code for any purpose,
+including commercial use, as long as you keep the copyright and license notice. Versions before V1.19.0 keep
+the license they were published under (PolyForm Noncommercial 1.0.0 from V1.11.0, CC BY-NC-ND 4.0 before that).
+Yardcat Cloud is a paid hosted service run by the author ([YoMosa2009](https://github.com/YoMosa2009));
+the app itself is free to use and build on. See
+[CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions) for how contributions are licensed.
+
+### Branding
+
+The MIT License applies only to the source code and its documentation. It does not grant any rights to Yardcat's
+trademarks, branding or trade dress, including the Yardcat name, wordmark, cat logos and application icons. That
+includes the artwork for them in this repository, whether it is an image file or drawn in code.
+
+If you fork, redistribute or build on Yardcat's source code:
+
+- **Use your own branding.** Replace the Yardcat name, wordmark, cat logos and application icons in any public fork,
+  redistributed build, website, package or app store listing.
+- **Be explicitly clear that your project is unofficial.** Do not use the Yardcat name, wordmark, logos or branding in
+  your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or
+  endorsed by Yardcat or its author, Mosa.
+
+A fork made only to send a pull request to this repository may stay as it is.
+
+Using the Yardcat name, wordmark, logos or branding in a way that suggests official status or affiliation is trademark
+infringement and unlawful. Any project indicating or implying that it is an official version of Yardcat when it is not
+will be pursued to the full extent of the law. The same text is in [BRANDING.md](BRANDING.md).
 
 <div align="center">
 

@@ -74,7 +74,7 @@ PublisherSupportUrl: https://github.com/YoMosa2009/Axiom-Harness/issues
 Author: Mosa
 PackageName: Yardcat
 PackageUrl: https://github.com/YoMosa2009/Axiom-Harness
-License: PolyForm Noncommercial 1.0.0
+License: MIT
 LicenseUrl: https://github.com/YoMosa2009/Axiom-Harness/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Mosa (YoMosa2009)
 ShortDescription: A free, local-first AI assistant and agentic workspace for Windows.

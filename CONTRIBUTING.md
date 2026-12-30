@@ -57,12 +57,12 @@ Only one copy of Yardcat can run at a time, so close the installed app before st
 
 ## Licensing of contributions
 
-Yardcat is licensed under [PolyForm Noncommercial 1.0.0](LICENSE). By opening a pull request you
-confirm that you wrote the contribution (or have the right to submit it), and you agree that it
-is licensed to the project under [PolyForm Noncommercial 1.0.0](LICENSE) and that you grant the
-maintainer a perpetual, irrevocable, worldwide, non-exclusive license to use, modify, distribute,
-and commercially offer the contribution as part of Yardcat, including official Yardcat builds and
-optional paid hosted or subscription services.
+Yardcat is licensed under the [MIT License](LICENSE), from V1.19.0 on. Earlier versions keep the license they were
+published under: PolyForm Noncommercial 1.0.0 from V1.11.0, CC BY-NC-ND 4.0 before that. By opening a pull request
+you confirm that you wrote the contribution (or have the right to submit it), and you agree that it is licensed under
+the MIT License.
+
+The Yardcat name, wordmark, logos and icons are not covered by the MIT License: see [BRANDING.md](BRANDING.md).
 
 ## Reporting problems
 
